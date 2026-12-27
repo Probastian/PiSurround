@@ -35,7 +35,6 @@ function slider(l,min,max,step,get,put,fmt,ic){const o=h("output"),i=h("input",{
 /* A switch */
 function check(l,get,put,ic){const c=h("input",{type:"checkbox",role:"switch"});c.onchange=()=>put(c.checked);return{el:h("label",{className:"sw"},ic&&icon(ic),h("span",{textContent:l}),c,h("i")),update(){c.checked=get()}}}
 const snd=(l,k,a,b,s,f,ic)=>slider(l,a,b,s,()=>P()[k],v=>set({sound:{[k]:v}}),f,ic),dB=v=>sg(v,0)+" dB";
-const pname=()=>{const e=h("p",{className:"note"});return{el:e,update(){e.replaceChildren(...rich("sound.applies",{profile:h("strong",{textContent:PN(st.config.profile)})}))}}};
 /* A choice. opts {key:label}, ic key=>icon name. With icons, only the chosen one also shows its word (class "words" on the box: all of them do). */
 function pick(box,opts,cur,f,ic,lit){const sig=JSON.stringify(opts);if(box.dataset.s!==sig){box.dataset.s=sig;box.replaceChildren(...Object.entries(opts).map(([k,v])=>h("button",{type:"button",onclick:()=>f(k),"data-k":k,title:v,"aria-label":v},ic&&icon(ic(k)),h("span",{textContent:v}))))}for(const b of box.children){b.setAttribute("aria-pressed",b.dataset.k===cur);b.classList.toggle("live",b.dataset.k===lit)}}
 /* How a speaker or the seat looks in the room plan */
