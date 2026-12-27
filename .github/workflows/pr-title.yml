@@ -1,0 +1,23 @@
+# The title of a pull request becomes the commit on main (squash merge) and decides the next version number, see Software/docs/releases.md
+name: PR title
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+permissions:
+  contents: read
+jobs:
+  title:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Is it a Conventional Commit?
+        env: # texts from outside only ever arrive as environment variables, never inside a command
+          TITLE: ${{ github.event.pull_request.title }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          TITLES=$(git log --no-merges --format=%s "$BASE..$HEAD") python3 Software/release/release.py check
