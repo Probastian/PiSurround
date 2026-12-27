@@ -2,7 +2,7 @@
 Usage: python3 tests_ui/flow.py OUTDIR [--lang de|en] [--port 8150]
 Writes flow.html (one file, zoom and drag), flow.png (the whole board) and shots/*.png. Also a smoke test: script errors end with code 1,
 horizontal scrolling, small targets and raw text keys are warnings. After a redesign, adapt the table TAP: a tap that isn't found is only a warning."""
-import argparse, asyncio, base64, html, io, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.request
+import argparse, asyncio, base64, html, io, json, os, re, signal, subprocess, sys, time, urllib.request
 from pathlib import Path
 from PIL import Image
 from playwright.async_api import async_playwright
@@ -46,7 +46,7 @@ NAMES = {**{"w-" + k: v for k, v in STEPS.items()}, "home": L("Start", "Home"), 
          "updates-offer": L("Neue Version", "New version"), "updates-confirm": L("Bestätigen", "Confirm"), "updates-installing": L("Installiert", "Installing"), "remote": L("Fernbedienung", "Remote"), "remote-learning": L("Taste lernen", "Learning"),
          "display": "Display", "homeassistant": "Home Assistant", "device": L("Gerät", "Device")}
 PAGES = ["room", "speakers", "sound", "sources", "equalizer", "calibration", "network", "updates", "remote", "display", "homeassistant", "device"]
-SHOT, EDGE, WARN, ERR = {}, [], [], []            # SHOT: name -> picture, height, taps {to: point}, links {hash: point}
+SHOT, EDGE, WARN, ERR = {}, [], [], []            # SHOT: name -> picture, height, taps {to: [x, y, on the screen without scrolling]}, links {hash: point}
 
 JS_FIND = r"""([c,tx])=>{const d=document.querySelector('dialog[open]'),root=d||document,vis=e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&(!e.checkVisibility||e.checkVisibility({visibilityProperty:true}))};
 for(const q of c){let l=[];const last=q.endsWith(' >> last'),s=q.replace(' >> last','');
@@ -54,7 +54,7 @@ if(/^(t|text):/.test(s)){const t=s[0]==='t'&&s[1]===':'?tx[s.slice(2)]:s.slice(5
 l=[...root.querySelectorAll('button,a,summary,label,[role=button],[role=switch]')].filter(e=>re.test(e.getAttribute('aria-label')||'')||re.test(e.title||'')||re.test(e.textContent))}
 else l=[...document.querySelectorAll(s)].filter(e=>!d||d.contains(e));
 l=l.filter(vis);if(l.length)return last?l[l.length-1]:l[0]}return null}"""
-JS_POINT = "e=>{const r=(e.matches('label')&&[...e.querySelectorAll('i,input')].find(x=>x.offsetWidth>20)||e).getBoundingClientRect(),w=e.getBoundingClientRect(),q=r.width>8?r:w,wide=q.width>90&&e.tagName!=='LABEL';return[(wide?q.right-Math.min(24,q.width*.15):q.left+q.width/2)+scrollX,q.top+q.height/2+scrollY]}"
+JS_POINT = "e=>{const r=(e.matches('label')&&e.querySelector(':scope>i')||e).getBoundingClientRect(),w=e.getBoundingClientRect(),q=r.width>8?r:w,wide=q.width>90&&e.tagName!=='LABEL';return[(wide?q.right-Math.min(24,q.width*.15):q.left+q.width/2)+scrollX,q.top+q.height/2+scrollY,e.contains(document.elementFromPoint(q.left+q.width/2,q.top+q.height/2))]}"
 JS_CHECK = r"""areas=>{const s=[...document.querySelectorAll('button,a,summary')].filter(e=>e.offsetParent&&(e.offsetHeight<44||e.offsetWidth<44)).map(e=>(e.getAttribute('aria-label')||e.textContent).trim().slice(0,40)+' '+e.offsetWidth+'x'+e.offsetHeight);
 const k=document.body.innerText.match(new RegExp('(^|\\s)(?:'+areas.join('|')+')\\.[a-z_]+[a-z_.]*(?=\\s|$)'));return{wide:document.documentElement.scrollWidth-innerWidth,small:s,key:k&&k[0].trim()}}"""
 JS_LINKS = r"""()=>{const l=[...document.querySelectorAll('#setup a[href^="#"]')].filter(e=>e.offsetParent&&e.hash.length>1).map(e=>[e.hash.slice(1),e.getBoundingClientRect()]);
@@ -121,7 +121,7 @@ class Phone:
         for to, key in (taps or {}).items():
             e = await s.find(key, name); T[to] = await e.evaluate(JS_POINT) if e else None; EDGE.append((name, to, False))
         if after: EDGE.append((after, name, True))
-        links = {} if quick else await p.evaluate(JS_LINKS); ys = [q[1] for q in T.values() if q] + ([q[1] for q in links.values()] if name == "settings" else [])
+        links = {} if quick else await p.evaluate(JS_LINKS); ys = [q[1] for q in T.values() if q and not q[2]] + ([q[1] for q in links.values()] if name == "settings" else [])
         full = await p.evaluate("document.documentElement.scrollHeight"); h = int(min(TALL, max(H, min(full, max(ys, default=0) + 130))))
         if h > H: await p.evaluate(JS_BARS, h - H)
         raw = await p.screenshot(full_page=h > H, clip={"x": 0, "y": 0, "width": W, "height": h}); (A.out/"shots"/f"{name}.png").write_bytes(raw)
@@ -265,17 +265,7 @@ async def main():
     for x in dict.fromkeys(ERR): print("ERROR:", x)
     print(f"{len(SHOT)} frames, {len(EDGE)} arrows, {len(WARN)} warnings, {len(set(ERR))} errors, {time.monotonic() - t0:.0f} s: {A.out/'flow.html'}, {A.out/'flow.png'} ({w * f:.0f}x{h * f:.0f})"); return 1 if ERR else 0
 
-def services(port):
-    """Like serve.py, but the update service believes the device was just switched on. Otherwise it wants the knob as soon as this computer runs for more than an hour."""
-    T = Path(tempfile.mkdtemp(prefix="flow-")); fresh = f"import runpy,sys,time;t=time.monotonic;z=t();time.monotonic=lambda:t()-z;sys.argv=['fake_update.py',{str(T)!r}];runpy.run_path({str(R/'tests_ui/fake_update.py')!r},run_name='__main__')"
-    env = {**os.environ, "PISURROUND_DRY": "1", "PISURROUND_CONFIG": str(T/"c.json"), "PISURROUND_SOCKET": str(T/"e.sock"), "PISURROUND_PORT": str(port), "PISURROUND_META_PORT": str(port + 1000), "PISURROUND_TLS_PORT": str(port + 2000), "PISURROUND_NET_SOCKET": str(T/"net.sock"),
-           "PISURROUND_UPDATE_SOCKET": str(T/"update.sock"), "PISURROUND_ANALYZE": str(R/"engine/pisurround-analyze"), "PISURROUND_DEMO_ROOM": f"{sys.executable} {R/'demo/simulate.py'} {R/'engine/pisurround-offline'}"}
-    return [subprocess.Popen(c, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for c in ([sys.executable, R/"tests_ui/fake_net.py", T], [sys.executable, "-c", fresh], [R/"engine/pisurroundd", *"-i null -a null -s null -b null -o null -S".split(), T/"e.sock"], [sys.executable, R/"control/pisurround_control.py"])], T
-runs = [services(n) for n in (A.port, A.port + 10)]
+ps = [subprocess.Popen([sys.executable, R/"tests_ui/serve.py", str(n)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for n in (A.port, A.port + 10)]
 try: code = asyncio.run(main())
-finally:
-    for ps, T in runs:
-        for q in ps: q.terminate()
-        for q in ps: q.wait()
-        shutil.rmtree(T, ignore_errors=True)
+finally: [q.send_signal(signal.SIGINT) for q in ps]; [q.wait() for q in ps]            # Ctrl+C, so that serve.py ends its helpers
 sys.exit(code)
