@@ -1,0 +1,6 @@
+[Unit]
+Description=Restart once into the updated system
+[Service]
+Type=oneshot
+ExecStartPre=/usr/bin/rm -f /run/pisurround-update/try
+ExecStart=/usr/local/lib/pisurround/slot try

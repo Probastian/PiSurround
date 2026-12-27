@@ -24,3 +24,25 @@ src.connect(node);node.connect(c.destination);tr.onended=tr.onmute=()=>broken=tr
 return{processed:!!(set.echoCancellation||set.noiseSuppression||set.autoGainControl),peak(){const p=peak;peak=0;return p},
 stop(){node.disconnect();src.disconnect();s.getTracks().forEach(t=>t.stop());const rate=c.sampleRate,n=parts.reduce((a,p)=>a+p.length,0),gap=(performance.now()-t0)/1000-n/rate;c.close();return{blob:()=>CAL.wav(parts,rate),broken:broken||gap>1.5}}}}
 };
+
+/* Pictures for the room, the speakers and the measuring page. Only needs icons.js, because the measuring page has nothing else. */
+const RM={
+mk(t,p,...c){const e=document.createElement(t);for(const k in p||{}){if(k.startsWith("on"))e[k]=p[k];else e.setAttribute(k,p[k])}e.append(...c);return e},
+/* The room from above. make(channel) returns the element that stands there. lit(channel): this one plays, the ones before it are done (steps), until reset(). */
+plan(make=()=>RM.mk("div")){const el=RM.mk("div",{class:"room"},RM.mk("div",{class:"tv"})),dots={},done=new Set();let now=null;
+for(const k of["FL","FC","FR","RL","RR","LFE","me"]){const e=k==="me"?RM.mk("div"):make(k);e.classList.add(k==="me"?"me":"spk");e.append(RM.mk("b",{},k==="me"?icon("sofa"):box(k,28)));dots[k]=e;el.append(e)}
+return{el,dots,place(r,max){for(const k in dots){const[x,y]=k==="me"?r.listener:r.speakers[k];dots[k].style.left=x/r.width*100+"%";dots[k].style.top=y/r.depth*100+"%"}el.style.aspectRatio=r.width+"/"+r.depth;el.style.maxWidth=max*r.width/r.depth+"px"},
+lit(k,steps){if(k!==now){if(steps&&now)done.add(now);now=k}for(const c in dots){dots[c].classList.toggle("rm-on",c===k);dots[c].classList.toggle("rm-done",!!steps&&done.has(c)&&c!==k)}},reset(){done.clear();now=null}}},
+/* Progress around the stop button. set(0..1), set(null): nobody knows how long */
+ring(label,stop){const c=svgEl("circle",{class:"p",cx:60,cy:60,r:55,pathLength:100}),s=svgEl("svg",{viewBox:"0 0 120 120",role:"progressbar","aria-valuemin":0,"aria-valuemax":100},svgEl("circle",{cx:60,cy:60,r:55}),c),btn=RM.mk("button",{type:"button",class:"ib big bad",title:label,"aria-label":label,onclick:stop},icon("stop")),el=RM.mk("div",{class:"rm-ring"},s,btn);
+return{el,btn,name(t){s.setAttribute("aria-label",t)},set(f){el.classList.toggle("rm-wait",f===null);btn.hidden=f===null;const v=f===null?25:Math.round(f*100);c.setAttribute("stroke-dasharray",v+" 100");if(f===null)s.removeAttribute("aria-valuenow");else s.setAttribute("aria-valuenow",v)}}},
+/* Somebody on the sofa with the phone at the ear, sound arriving from both sides */
+scene(){const p=(d,c)=>svgEl("path",c?{d,class:c}:{d}),r=(x,y,w,hh,rx,c)=>svgEl("rect",{x,y,width:w,height:hh,rx,class:c||""}),o=(cx,cy,rr,c)=>svgEl("circle",{cx,cy,r:rr,class:c||""}),spk=x=>[r(x,52,38,64,6,"f"),o(x+19,70,5),o(x+19,95,11)];
+return svgEl("svg",{class:"rm-scene",viewBox:"0 0 320 176","aria-hidden":"true"},...spk(8),...spk(274),
+p("M60 66a26 26 0 0 1 0 36","w w1"),p("M73 56a42 42 0 0 1 0 56","w w2"),p("M86 46a58 58 0 0 1 0 76","w w3"),p("M260 66a26 26 0 0 0 0 36","w w1"),p("M247 56a42 42 0 0 0 0 56","w w2"),p("M234 46a58 58 0 0 0 0 76","w w3"),
+r(108,84,104,56,14,"f"),p("M134 136v-22a26 26 0 0 1 52 0v22","s"),o(160,62,17,"s"),r(98,104,24,48,11,"f"),r(198,104,24,48,11,"f"),r(118,130,84,22,7,"f"),p("M112 152v10M208 152v10"),p("M184 112l10-12-6-22","arm"),r(180,46,15,30,4,"ph"),o(187.500,71,1.500))},
+/* The room in the address of the measuring page, because that page gets nothing else from the device */
+pack:r=>[r.width,r.depth,...r.listener,...["FL","FC","FR","RL","RR","LFE"].flatMap(k=>r.speakers[k])].map(v=>+(+v).toFixed(2)).join("_"),
+unpack(s){const v=String(s||"").split("_").map(Number);if(v.length!==16||v.some(x=>!isFinite(x)||x<0)||!v[0]||!v[1])return{width:4.5,depth:4,listener:[2.25,2.6],speakers:{FL:[1,.4],FC:[2.25,.35],FR:[3.5,.4],RL:[.8,3.6],RR:[3.7,3.6],LFE:[.5,1]}};
+const at=i=>[Math.min(v[0],v[i]),Math.min(v[1],v[i+1])];return{width:v[0],depth:v[1],listener:at(2),speakers:Object.fromEntries(["FL","FC","FR","RL","RR","LFE"].map((k,i)=>[k,at(4+i*2)]))}}
+};

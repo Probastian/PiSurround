@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="@LANG@"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PiSurround UI flow</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#e4e6e8;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#30363b}
+#view{position:fixed;inset:0;overflow:hidden;touch-action:none;cursor:grab;outline-offset:-3px}#view.drag{cursor:grabbing}
+#board{position:absolute;left:0;top:0;width:@W@px;height:@H@px;transform-origin:0 0;user-select:none;-webkit-user-select:none}
+.sec{position:absolute;box-sizing:border-box;background:#f2f3f4;border:2px solid #cfd4d8;border-radius:28px}.sec h2{position:absolute;left:4px;bottom:100%;margin:0 0 12px;font-size:46px;line-height:1.1;white-space:nowrap}
+.fr{position:absolute;margin:0;width:390px}.fr figcaption{position:absolute;bottom:100%;left:2px;max-width:250px;padding-bottom:9px;font-size:23px;line-height:1.1;color:#5b646b;white-space:nowrap}
+.fr img{display:block;width:390px;height:100%;border-radius:26px;box-shadow:0 0 0 2px #b9c0c5,0 10px 34px #1b26301f}
+#wires{position:absolute;inset:0;pointer-events:none;overflow:visible}.w{fill:none;stroke:#0b7fe0;stroke-width:4;stroke-linejoin:round}.auto .w{stroke-dasharray:12 10}
+.hot{fill:#0b7fe0;stroke:#fff;stroke-width:3.5}.head{fill:#0b7fe0}#wires g{transition:opacity .15s}#wires.focus g:not(.on){opacity:.12}
+#bar{position:fixed;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;max-width:calc(100vw - 20px);overflow-x:auto;background:#22282c;border-radius:14px;padding:4px;box-shadow:0 4px 18px #0004}
+#bar button{flex:none;min-width:44px;height:44px;padding:0 12px;border:0;border-radius:10px;background:none;color:#fff;font:600 15px system-ui,sans-serif;white-space:nowrap;cursor:pointer}#bar button:hover{background:#ffffff22}#bar button:focus-visible{outline:2px solid #7cc4ff;outline-offset:-2px}
+.still #bar{display:none}.still #view,.still{overflow:visible}
+</style></head><body>
+<div id="view" tabindex="0" aria-label="@TITLE@"><div id="board">@SECTIONS@@FRAMES@<svg id="wires" width="@W@" height="@H@" viewBox="0 0 @W@ @H@" aria-hidden="true">@WIRES@</svg></div></div>
+<div id="bar"><button id="fit" title="0">@FIT@</button><button id="out" aria-label="@OUT@" title="−">−</button><button id="in" aria-label="@IN@" title="+">+</button>@JUMPS@</div>
+<script>
+"use strict";
+const W=@W@,H=@H@,v=document.getElementById("view"),b=document.getElementById("board"),wires=document.getElementById("wires");let x=0,y=0,z=1;
+const put=()=>b.style.transform=`translate(${x}px,${y}px) scale(${z})`;
+function zoom(f,cx=innerWidth/2,cy=innerHeight/2){const n=Math.max(.02,Math.min(4,z*f));x=cx-(cx-x)*n/z;y=cy-(cy-y)*n/z;z=n;put()}
+function show(l,t,w,h){const free=innerHeight-76;z=Math.min(innerWidth/(w+80),free/(h+80));x=(innerWidth-w*z)/2-l*z;y=(free-h*z)/2-t*z;put()}
+const fit=()=>show(0,0,W,H),P=new Map();
+v.addEventListener("wheel",e=>{e.preventDefault();const d=e.deltaY*(e.deltaMode===1?20:e.deltaMode===2?400:1);zoom(Math.exp(-Math.max(-120,Math.min(120,d))*(e.ctrlKey?.01:.0022)),e.clientX,e.clientY)},{passive:false});
+v.addEventListener("pointerdown",e=>{if(e.button)return;v.setPointerCapture(e.pointerId);P.set(e.pointerId,[e.clientX,e.clientY]);v.classList.add("drag")});
+v.addEventListener("pointermove",e=>{const o=P.get(e.pointerId);if(!o)return;const n=[e.clientX,e.clientY];if(P.size===1){x+=n[0]-o[0];y+=n[1]-o[1];put()}
+else if(P.size===2){const q=[...P].find(([k])=>k!==e.pointerId)[1],d=p=>Math.hypot(p[0]-q[0],p[1]-q[1]),mx=(o[0]+q[0])/2,my=(o[1]+q[1])/2,nx=(n[0]+q[0])/2,ny=(n[1]+q[1])/2;x+=nx-mx;y+=ny-my;zoom(d(n)/Math.max(1,d(o)),nx,ny)}P.set(e.pointerId,n)});
+for(const k of["pointerup","pointercancel"])v.addEventListener(k,e=>{P.delete(e.pointerId);if(!P.size)v.classList.remove("drag")});
+addEventListener("keydown",e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;const s=90,f={"+":()=>zoom(1.25),"=":()=>zoom(1.25),"-":()=>zoom(.8),"0":fit,ArrowLeft:()=>{x+=s;put()},ArrowRight:()=>{x-=s;put()},ArrowUp:()=>{y+=s;put()},ArrowDown:()=>{y-=s;put()}}[e.key];if(f){e.preventDefault();f()}});
+document.getElementById("fit").onclick=fit;document.getElementById("in").onclick=()=>zoom(1.25);document.getElementById("out").onclick=()=>zoom(.8);
+for(const j of document.querySelectorAll("[data-box]"))j.onclick=()=>show(...j.dataset.box.split(",").map(Number));
+/* Pointing at a frame shows only its own arrows */
+for(const f of document.querySelectorAll(".fr")){f.onmouseenter=()=>{for(const g of wires.children)g.classList.toggle("on",g.dataset.a===f.id||g.dataset.b===f.id);wires.classList.add("focus")};f.onmouseleave=()=>wires.classList.remove("focus")}
+let touched=false;v.addEventListener("pointerdown",()=>touched=true);v.addEventListener("wheel",()=>touched=true);addEventListener("resize",()=>{if(!touched&&location.hash!=="#still")fit()});
+if(location.hash==="#still")document.documentElement.classList.add("still");else fit();
+</script></body></html>

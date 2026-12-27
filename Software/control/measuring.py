@@ -199,5 +199,5 @@ class Measuring:
         async def undo(r): await self.undo(); return ok()
         async def discard(r): self.places = []; self.problem = None; await self.ctl.broadcast(); return ok()
         p = "/api/measure"
-        both = [web.get(page, file("measure.html")), web.get("/measure.js", file("measure.js")), web.get(p, state), web.post(p + "/play", play), web.post(p + "/stop", stop), web.post(p + "/recording", recording), web.post(p + "/simulate", simulate)]
-        return both if page == "/" else both + [web.get("/room.js", file("room.js")), web.post(p + "/open", open_), web.post(p + "/reference", reference), web.post(p + "/apply", apply), web.post(p + "/undo", undo), web.post(p + "/discard", discard)]
+        both = [web.get(page, file("measure.html")), *(web.get("/" + f, file(f)) for f in ("measure.js", "icons.js", "ui.css")), web.get(p, state), web.post(p + "/play", play), web.post(p + "/stop", stop), web.post(p + "/recording", recording), web.post(p + "/simulate", simulate)]
+        return both if page == "/" else both + [web.post(p + "/open", open_), web.post(p + "/reference", reference), web.post(p + "/apply", apply), web.post(p + "/undo", undo), web.post(p + "/discard", discard)]

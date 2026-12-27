@@ -1,0 +1,13 @@
+[Unit]
+Description=Check the system after an update and keep it, or go back
+After=pisurround-data.service pisurround-control.service pisurround-net.service pisurround-engine.service
+# Only there while an update hasn't been confirmed yet, so a normal start isn't slowed down
+ConditionPathExists=/run/pisurround-trial
+# The other system is still the permanent choice, so any restart leads back to it
+FailureAction=reboot
+[Service]
+Type=oneshot
+TimeoutStartSec=360
+ExecStart=/usr/local/lib/pisurround/slot trial
+[Install]
+WantedBy=multi-user.target

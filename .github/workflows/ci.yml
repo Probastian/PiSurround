@@ -1,0 +1,37 @@
+name: Tests
+on:
+  pull_request:
+    paths: ["Software/**", ".github/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: # a new push to the same pull request replaces the old run
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    env:
+      PISURROUND_DRY: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Packages
+        run: Software/release/ci-packages.sh
+      - name: Tests
+        run: make -C Software/engine && python3 -m pytest -q Software/tests
+      - name: Web interface in a real browser
+        run: |
+          python3 -m venv --system-site-packages "$RUNNER_TEMP/v"
+          "$RUNNER_TEMP/v/bin/pip" install -q playwright==1.63.0
+          "$RUNNER_TEMP/v/bin/playwright" install --with-deps --only-shell chromium
+          PATH="$RUNNER_TEMP/v/bin:$PATH" sh -c 'python3 Software/tests_ui/flow.py "$RUNNER_TEMP/screens/en" --lang en && python3 Software/tests_ui/flow.py "$RUNNER_TEMP/screens/de" --lang de'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/screens
+          retention-days: 3
+          if-no-files-found: ignore

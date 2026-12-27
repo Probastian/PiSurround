@@ -1,7 +1,7 @@
 #!/bin/sh
 # Settings live on a small partition of their own; the system itself is read-only.
 # If it is damaged: mount, repair, recreate, and as a last resort run from memory. There is always sound.
-PATH=/usr/sbin:/usr/bin; r=$(readlink "/sys/dev/block/$(mountpoint -d /)"); r=${r##*/}; dev=/dev/${r%2}3
+PATH=/usr/sbin:/usr/bin; r=$(readlink "/sys/dev/block/$(mountpoint -d /)"); r=${r##*/}; dev=/dev/${r%[57]}6
 on() { mount -t ext4 -o rw,noatime,nosuid,nodev,noexec "$dev" /data 2>/dev/null; }
 on || { echo "Repairing the data partition"; e2fsck -y "$dev" >/dev/null 2>&1; on; } || { echo "Recreating the data partition"; mke2fs -q -F -t ext4 -L data "$dev" && on; } \
   || { echo "Data partition missing, settings only last until power-off"; mount -t tmpfs -o size=16m,mode=0755 tmpfs /data; }
@@ -11,4 +11,6 @@ if [ ! -d /data/pisurround ]; then
   chmod 711 /data/net; chmod 700 /data/bluetooth /data/ssh; chown systemd-timesync: /data/timesync; chown pisurround: /data/pisurround
   ln -s /usr/share/zoneinfo/Europe/Berlin /data/net/localtime; sync -f /data
 fi
+# Is this the first start after an update? Then pisurround-trial checks the system
+grep -q '"tried": true' /data/update/state.json 2>/dev/null && : > /run/pisurround-trial
 exit 0

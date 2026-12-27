@@ -43,6 +43,11 @@ Parts and wiring are in the [parts list](../BOM).
 
 HEADPHONES, LINE-IN and BACK stay empty.
 
+
+## Updates and releases
+
+The ready-made image can update itself, by hand or automatically. This is off by default, every update is signed, and a system that doesn't start properly is undone by itself: [docs/updates.md](docs/updates.md). How versions and releases come about: [docs/releases.md](docs/releases.md).
+
 ## Build the image
 
 A slim system of its own with a setup wizard. The build runs in a container, on a Mac with Apple silicon without emulation:
@@ -178,8 +183,7 @@ unless the seller explicitly says otherwise.
 ```
 make -C engine && python3 -m pytest tests                 # engine and control: ffmpeg, pytest, aiohttp, numpy, openssl
 python3 tests/gallery.py display.png en                   # every screen of the small display as a picture
-python3 tests_ui/check_ui.py screenshots                  # web interface in every language: playwright with Chromium
-python3 tests_ui/check_room.py screenshots                # optional, slow: distances and measuring with a fake microphone
+python3 tests_ui/flow.py flow --lang en                   # clicks through the whole web interface and draws it as a flow board: playwright with Chromium
 python3 -m pytest -c /dev/null --rootdir=tests_ha -o asyncio_mode=auto tests_ha
 ```
 The last one needs an environment of its own with pytest-homeassistant-custom-component.

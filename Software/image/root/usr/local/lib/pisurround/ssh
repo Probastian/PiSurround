@@ -1,7 +1,7 @@
 #!/bin/sh
 # SSH only runs if the boot partition holds a file "authorized_keys" with your public key. Never with a password.
 PATH=/usr/sbin:/usr/bin; r=$(readlink "/sys/dev/block/$(mountpoint -d /)"); r=${r##*/}
-mount -t vfat -o ro,nosuid,nodev,noexec "/dev/${r%2}1" /boot/firmware || exit 0
+mount -t vfat -o ro,nosuid,nodev,noexec "/dev/${r%[57]}1" /boot/firmware || exit 0
 for f in authorized_keys authorized_keys.txt; do [ -s "/boot/firmware/$f" ] && tr -d '\r' < "/boot/firmware/$f" > /run/pisurround-ssh/authorized_keys && break; done
 umount /boot/firmware
 [ -s /run/pisurround-ssh/authorized_keys ] || exit 0

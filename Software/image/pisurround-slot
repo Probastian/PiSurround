@@ -1,0 +1,116 @@
+#!/usr/bin/python3 -Es
+"""The two system slots of the image. This is the only part of the updater with root rights, so it knows fixed commands only and takes no data from outside:
+
+  slot open     hand the partitions of the slot that is NOT running to the update service, and note whether the boot partition allows updates
+  slot try      restart once into the other slot ("tryboot"). The firmware forgets this wish by itself, so any further restart leads back
+  slot trial    after such a restart: is everything healthy? Then make this slot the permanent one. Otherwise end with an error, and systemd restarts
+
+Partitions: 1 selector (autoboot.txt), 2/3 boot A/B, 5/7 system A/B, 6 settings. See docs/updates.md."""
+import json, os, re, socket, struct, subprocess, sys, time
+from pathlib import Path
+
+RUN = Path(os.environ.get("PISURROUND_UPDATE_RUN", "/run/pisurround-update"))
+SLOTS = {"5": ("A", 2, 5), "7": ("B", 3, 7)}               # last digit of root=PARTUUID -> name, boot partition, system partition
+SELECT = "# PiSurround: which system starts. Written by the updater, please leave it alone.\n[all]\ntryboot_a_b=1\nboot_partition={}\n[tryboot]\nboot_partition={}\n"
+SIZE = 500                                                 # always the same length, always within one sector
+
+def running(cmdline=None):
+    m = re.search(r"root=PARTUUID=50530001-0([57])\b", cmdline if cmdline is not None else Path("/proc/cmdline").read_text())
+    if not m: raise SystemExit("Not a PiSurround image with two slots")
+    return SLOTS[m[1]]
+def other(slot): return SLOTS["7" if slot[0] == "A" else "5"]
+def disk():
+    d = os.stat("/").st_dev; p = os.path.realpath(f"/sys/dev/block/{os.major(d)}:{os.minor(d)}"); return "/dev/" + re.sub(r"\d+$", "", os.path.basename(p))
+def selector(default): return SELECT.format(default, 5 - default).ljust(SIZE - 1, "#").encode() + b"\n"
+
+class Fat:
+    """Just enough FAT32 to find a file in the top folder. Changing exactly one sector in place survives a power cut: either the old or the new text is there."""
+    def __init__(self, f):
+        self.f = f; b = self.at(0, 512); self.bps, self.spc, res, n = struct.unpack("<HBHB", b[11:17]); size, = struct.unpack("<I", b[36:40]); self.root, = struct.unpack("<I", b[44:48])
+        if b[510:512] != b"\x55\xaa" or b[82:87] != b"FAT32" or self.bps != 512 or not self.spc: raise OSError("not FAT32")
+        self.fat = res * 512; self.data = (res + n * size) * 512
+    def at(self, pos, n): self.f.seek(pos); return self.f.read(n)
+    def place(self, cluster): return self.data + (cluster - 2) * self.spc * 512
+    def entries(self):
+        c = self.root
+        for _ in range(4096):
+            if not 2 <= c < 0x0ffffff8: return
+            b = self.at(self.place(c), self.spc * 512)
+            for i in range(0, len(b), 32):
+                e = b[i:i + 32]
+                if e[0] == 0: return
+                if e[0] != 0xe5 and not e[11] & 0x18: yield e[:11], struct.unpack("<H", e[20:22])[0] << 16 | struct.unpack("<H", e[26:28])[0], struct.unpack("<I", e[28:32])[0]
+            c = struct.unpack("<I", self.at(self.fat + c * 4, 4))[0] & 0x0fffffff
+    def find(self, name): return next(((self.place(c), n) for e, c, n in self.entries() if e == name), None)
+def default(path):
+    """Boot partition that starts when nothing special happens."""
+    with open(path, "rb") as f:
+        q = Fat(f).find(b"AUTOBOOTTXT"); m = re.search(rb"\[all\][^\[]*\bboot_partition=([23])\b", Fat(f).at(q[0], min(q[1], 512))) if q else None
+        return int(m[1]) if m else None
+def select(path, boot):
+    """Make this boot partition the permanent choice: one sector, written directly, then read back."""
+    with open(path, "r+b", buffering=0) as f:
+        q = Fat(f).find(b"AUTOBOOTTXT")
+        if not q or q[1] != SIZE: raise OSError("autoboot.txt isn't ours")
+        new = selector(boot).ljust(512, b"\0"); f.seek(q[0]); f.write(new); os.fsync(f.fileno()); os.posix_fadvise(f.fileno(), q[0], 512, os.POSIX_FADV_DONTNEED)
+        if Fat(f).at(q[0], 512) != new: raise OSError("autoboot.txt not written")
+def allowed(path):
+    """A file "updates" or "updates.txt" on the first partition replaces the confirmation at the knob."""
+    with open(path, "rb") as f: return any(e.startswith((b"UPDATES ", b"UPDATE~")) for e, _, _ in Fat(f).entries())
+
+def open_slot(uid, gid):
+    d = disk(); me = running(); boot, root = f"{d}{other(me)[1]}", f"{d}{other(me)[2]}"; info = {"slot": me[0], "boot": boot, "root": root, "default": None, "allowed": False}
+    try: info["default"] = default(d + "1"); info["allowed"] = allowed(d + "1")
+    except OSError as e: print("Selector partition:", e)
+    info["trial"] = info["default"] != me[1]                 # not confirmed yet: the other slot is the good one, hands off
+    for p in (f"{d}2", f"{d}3", f"{d}5", f"{d}7"):
+        if os.path.exists(p): os.chown(p, 0, 0); os.chmod(p, 0o600)
+    if not info["trial"]:
+        for p in (boot, root): os.chown(p, uid, gid)
+    t = RUN / "slot.tmp"; t.write_text(json.dumps(info)); os.chmod(t, 0o644); os.replace(t, RUN / "slot.json")
+
+# --- Health check -----------------------------------------------------------
+def ask(kind, address, send):
+    with socket.socket(kind, socket.SOCK_STREAM) as s:
+        s.settimeout(4); s.connect(address); s.sendall(send); b = b""
+        while b"\n" not in b and len(b) < 65536 and (d := s.recv(4096)): b += d
+        return b
+def healthy(run="/run", port=8080):
+    """Engine, control service and network helper answer. Internet, Wi-Fi and sound card don't matter: they may be missing for good reasons."""
+    try:
+        if "buffer_ms" not in json.loads(ask(socket.AF_UNIX, f"{run}/pisurround/engine.sock", b"status\n").split(b"\n")[0]): return "engine"
+    except (OSError, ValueError): return "engine"
+    try:
+        if b" 200 " not in ask(socket.AF_INET, ("127.0.0.1", port), b"GET /api/health HTTP/1.0\r\nHost: localhost\r\n\r\n").split(b"\r\n")[0] + b" ": return "control"
+    except OSError: return "control"
+    try:
+        if "state" not in json.loads(ask(socket.AF_UNIX, f"{run}/pisurround-net/net.sock", b"").split(b"\n")[0]): return "net"
+    except (OSError, ValueError): return "net"
+def trial(check=healthy, sleep=time.sleep, clock=time.monotonic, need=60, limit=300):
+    """Has to be healthy for a whole minute without a break, within five minutes."""
+    end = clock() + limit; good = None; why = "?"
+    while clock() < end:
+        bad = check(); why = bad or why
+        if bad: good = None
+        elif good is None: good = clock()
+        elif clock() - good >= need: return None
+        sleep(3)
+    return why
+
+def main(cmd):
+    if cmd == "open":
+        import pwd
+        p = pwd.getpwnam("pisurround-update"); os.makedirs("/data/update", mode=0o755, exist_ok=True); os.chown("/data/update", p.pw_uid, p.pw_gid); open_slot(p.pw_uid, p.pw_gid)
+    elif cmd == "try":
+        d, me = disk(), running()
+        if default(d + "1") != me[1]: sys.exit("This system isn't confirmed itself")
+        subprocess.run(["systemctl", "--no-block", "--reboot-argument=0 tryboot", "reboot"], check=True)
+    elif cmd == "trial":
+        d, me = disk(), running(); was = default(d + "1")
+        if was == me[1]: return
+        if was is None: print("No usable autoboot.txt, nothing to confirm"); return          # never restart in circles because of that
+        print(f"First start of slot {me[0]}, checking"); why = trial()
+        if why: print("Not healthy, going back:", why); sys.exit(1)
+        select(d + "1", me[1]); print(f"Slot {me[0]} is confirmed"); subprocess.run(["systemctl", "--no-block", "try-restart", "pisurround-update.service"])
+    else: sys.exit(__doc__)
+if __name__ == "__main__": main(sys.argv[1] if len(sys.argv) > 1 else "")
