@@ -1,12 +1,13 @@
 """PiSurround on a computer: the real control service and engine, plus a page with a virtual front panel.
 
 Port 8085: the web interface, as on the device. Port 8086: display and knobs next to it.
-Simulated: the Wi-Fi radio (network "Home", password "secret123") and what is playing. There is no sound output."""
+Simulated: the Wi-Fi radio (network "Home", password "secret123"), what is playing, and a living room for measuring with the phone. There is no sound output."""
 import asyncio, base64, os, shutil, subprocess, sys, tempfile
 from pathlib import Path
 R = Path(__file__).resolve().parent.parent; D = Path("/data") if Path("/data").is_dir() else Path(tempfile.mkdtemp()); T = Path(tempfile.mkdtemp())
 os.environ.update(PISURROUND_DRY="1", PISURROUND_CONFIG=str(D/"config.json"), PISURROUND_SOCKET=str(T/"engine.sock"), PISURROUND_NET_SOCKET=str(T/"net.sock"),
-                  PISURROUND_REQUESTS=str(T), PISURROUND_META_PORT="5599")
+                  PISURROUND_REQUESTS=str(T), PISURROUND_META_PORT="5599", PISURROUND_ANALYZE=str(T/"engine/pisurround-analyze"),
+                  PISURROUND_DEMO_ROOM=f"{sys.executable} {R/'demo/simulate.py'} {T/'engine/pisurround-offline'}")
 sys.path.insert(0, str(R/"control"))
 from aiohttp import web
 import pisurround_control as pc
@@ -25,8 +26,8 @@ PLAY = {"nothing": {}, "tv": {"source": "tv", "tv_format": "Dolby Digital"}, "sp
 SONG = {"title": "Northern Light", "artist": "Example Band", "album": "Example Album"}
 
 async def main():
-    b = T/"engine"; shutil.copytree(R/"engine", b, ignore=shutil.ignore_patterns("pisurroundd", "pisurround-offline"))
-    subprocess.run(["make", "-s", "-C", str(b), "pisurroundd", "CFLAGS=-O2 -ffast-math -fno-finite-math-only"], check=True)
+    b = T/"engine"; shutil.copytree(R/"engine", b, ignore=shutil.ignore_patterns("pisurroundd", "pisurround-offline", "pisurround-analyze"))
+    subprocess.run(["make", "-s", "-C", str(b), "all", "CFLAGS=-O2 -ffast-math -fno-finite-math-only"], check=True)
     procs = [subprocess.Popen([str(b/"pisurroundd"), *"-i null -a null -s null -b null -o null -S".split(), os.environ["PISURROUND_SOCKET"]], stderr=subprocess.DEVNULL),
              subprocess.Popen([sys.executable, str(R/"tests_ui/fake_net.py"), str(T)])]
     ctl = pc.Control(); panel = Panel(); ctl.front.opener = lambda: panel; playing = "nothing"

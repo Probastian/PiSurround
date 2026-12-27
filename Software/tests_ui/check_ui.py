@@ -4,10 +4,10 @@ import asyncio, json, os, re, subprocess, sys, tempfile, time, urllib.request
 from pathlib import Path
 from playwright.async_api import async_playwright
 R = Path(__file__).resolve().parent.parent; OUT = Path(sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp()); T = Path(tempfile.mkdtemp())
-env = {**os.environ, "PISURROUND_DRY": "1", "PISURROUND_CONFIG": str(T/"c.json"), "PISURROUND_SOCKET": str(T/"e.sock"), "PISURROUND_PORT": "8099", "PISURROUND_NET_SOCKET": str(T/"net.sock"), "PISURROUND_META_PORT": "5599"}
+env = {**os.environ, "PISURROUND_DRY": "1", "PISURROUND_CONFIG": str(T/"c.json"), "PISURROUND_SOCKET": str(T/"e.sock"), "PISURROUND_PORT": "8099", "PISURROUND_NET_SOCKET": str(T/"net.sock"), "PISURROUND_META_PORT": "5599", "PISURROUND_TLS_PORT": "8449", "PISURROUND_ANALYZE": str(R/"engine/pisurround-analyze")}
 U = "http://localhost:8099"
 def S(): return json.load(urllib.request.urlopen(U+"/api/state"))
-VIEWS = ("settings", "room", "speakers", "sound", "sources", "equalizer", "remote", "display", "homeassistant", "device", "network")
+VIEWS = ("settings", "room", "calibration", "speakers", "sound", "sources", "equalizer", "remote", "display", "homeassistant", "device", "network")
 SMALL = "[...document.querySelectorAll('button,a,summary')].filter(e=>e.offsetParent&&(e.offsetHeight<44||e.offsetWidth<44)).map(e=>e.textContent+e.offsetWidth+'x'+e.offsetHeight)"
 TX = {c: json.loads((R/f"control/lang/{c}.json").read_text()) for c in ("en", "de")}
 def post(u, d): urllib.request.urlopen(urllib.request.Request(U+u, json.dumps(d).encode(), {"Content-Type": "application/json"}))
@@ -43,7 +43,7 @@ async def run(b, name, lang, w, hh, dark, touch, er, wizard=True):
         await tap("text=" + t("wizard.speakers.play")); assert S()["test"] == "FL"; await tap("[data-k=FL]"); assert S()["test"] == "FC"; await tap(".six [data-k=LFE]"); assert S()["config"]["map"] == [0, 1, 3, 2, 4, 5] and S()["status"]["map"] == [0, 1, 3, 2, 4, 5]
         await pg.wait_for_timeout(300); await small("swapped"); await pg.screenshot(path=OUT/f"{name}-swapped.png", full_page=True)
         for k in ("FC", "FR", "RL", "RR", "LFE"): assert S()["test"] == k; await tap(f".six [data-k={k}]")
-        assert S()["test"] is None; await tap(nxt); await step(t("wizard.room.title")); await tap(nxt); await step(t("wizard.levels.title")); await tap(f"[aria-label='{t('speakers.test_for', name='Center')}']"); assert S()["test"] == "FC"; await tap(nxt)
+        assert S()["test"] is None; await tap(nxt); await step(t("wizard.room.title")); await tap(nxt); await step(t("wizard.measure.title")); assert await pg.locator(nxt).inner_text() == t("wizard.skip"); await tap(nxt); await step(t("wizard.levels.title")); await tap(f"[aria-label='{t('speakers.test_for', name='Center')}']"); assert S()["test"] == "FC"; await tap(nxt)
         await step(t("wizard.tv.title")); assert S()["test"] is None; await tap(nxt); await step(t("wizard.remote.title")); await tap(nxt); await step(t("wizard.done.title")); await tap(nxt)
         assert S()["config"]["setup"]["done"] and await pg.evaluate("location.hash") == ""; post("/api/set", {"map": [0, 1, 2, 3, 4, 5]}); await pg.reload(); await pg.wait_for_timeout(500); assert await pg.evaluate("location.hash") == ""
         post("/api/net", {"op": "forget"}); await pg.wait_for_timeout(2600)
@@ -63,6 +63,7 @@ async def run(b, name, lang, w, hh, dark, touch, er, wizard=True):
         await pg.evaluate(f"location.hash='#{k}'"); await pg.wait_for_timeout(300)
         assert await pg.evaluate("document.documentElement.scrollWidth-innerWidth") <= 0, k; assert not (s := await pg.evaluate(SMALL)), (k, s)
         if k == "room":
+            post("/api/set", {"room": {"speakers": {"FL": [1.0, .4]}}}); await pg.wait_for_timeout(1100)
             d = pg.locator(".edit .spk").first; await d.scroll_into_view_if_needed(); q = await d.bounding_box(); old = S()["config"]["room"]["speakers"]["FL"]; y0 = await pg.evaluate("scrollY")
             await drag(q["x"]+22, q["y"]+22, q["x"]+62, q["y"]+82); n = S()["config"]["room"]["speakers"]["FL"]; assert n[0] > old[0] and n[1] > old[1], (old, n); assert await pg.evaluate("scrollY") == y0
             if name.startswith("s360"):
@@ -86,7 +87,7 @@ async def run(b, name, lang, w, hh, dark, touch, er, wizard=True):
         if k == "device":                                       # switching the language keeps the view
             other = "de" if lang == "en" else "en"; await pg.locator("#setup select").select_option(other); await pg.wait_for_function("t=>document.querySelector('#setup h2').textContent===t", arg=TX[other]["device.title"]); assert await pg.locator("#prof button").first.inner_text() == TX[other]["profile.movie"]
             await pg.locator("#setup select").select_option(lang); await pg.wait_for_function("t=>document.querySelector('#setup h2').textContent===t", arg=t("device.title")); assert S()["config"]["language"] == lang
-    left = await pg.evaluate("document.body.innerText.match(/\\b(ui|home|wizard|sound|speakers|device|network|wifi)\\.[a-z_.]+/)"); assert not left, left
+    left = await pg.evaluate("document.body.innerText.match(/\\b(ui|home|wizard|room|measure|sound|speakers|device|network|wifi)\\.[a-z_.]+/)"); assert not left, left
     await cx.close()
 async def main():
     async with async_playwright() as p:
