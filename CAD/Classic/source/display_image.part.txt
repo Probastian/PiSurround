@@ -1,12 +1,12 @@
 partdown 3
-part "Beispielbild" {
-  material "Licht" (density: 1 kg/m3)
+part "Example picture" {
+  material "Light" (density: 1 kg/m3)
   color "#ffc62e"
   bought
   designation ""
-  // Nur das leuchtende Bild auf dem Display, kein echtes Teil.
-  // Beispielbild.
-  sketch line_1 on xy { t = text("Fernseher optisch", height: 3.6 mm, font: bold, at: [-36.5 mm, 4.6 mm]) }
+  // Only the lit picture on the display, not a real part.
+  // Example picture.
+  sketch line_1 on xy { t = text("TV optical", height: 3.6 mm, font: bold, at: [-36.5 mm, 4.6 mm]) }
   line_1_lit = extrude(line_1, 0.1 mm)
   sketch line_2 on xy { t = text("Dolby Digital 5.1", height: 2.6 mm, font: bold, at: [-36.5 mm, -1.4 mm]) }
   line_2_lit = extrude(line_2, 0.1 mm)

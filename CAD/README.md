@@ -30,7 +30,7 @@ The plug body of the power supply can be up to 12.3 x 6.7 mm (USB-C) or 11.5 x 8
 
 ## Classic
 
-The older case in [`Classic`](Classic), for the 3.12" display (256x64).
+The older case, for the 3.12" display (256x64). Print files are in [`Classic/print-files`](Classic/print-files).
 
 ## Before you print
 

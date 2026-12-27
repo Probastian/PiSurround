@@ -1,17 +1,17 @@
 partdown 3
-part "Soundkarten-Platine" {
+part "Sound card board" {
   material "FR4" (density: 1850 kg/m3)
   color "#2f8a4c"
   bought
-  designation "LogiLink UA0099, ohne Schale"
+  designation "LogiLink UA0099, without its shell"
   mass 45 g
-  // rough: ausgemessen an Herstellerfotos (Schale 100 x 60 x 26) und am Foto der zerlegten, gleich beschrifteten Sweex SC016. Etwa 1 mm Unsicherheit, Höhen mehr.
-  // Ursprung: Unterseite, Buchsenkante, Mitte der Buchsenreihe. Kopfhörer liegt bei +x.
-  param board_w = 93 mm in 90..96 mm "Platinenbreite"
-  param board_d = 50.5 mm in 48..53 mm "Platinentiefe"
-  param board_t = 1.6 mm in 1..2 mm "Platinenstärke"
-  param barrel_d = 6.2 mm in 5..8 mm "Buchsenhals"
-  param axis_h = 7.2 mm in 5.5..9 mm "Buchsenmitte über Platine"
+  // rough: measured from the maker's photos (shell 100 x 60 x 26) and a photo of the opened Sweex SC016 with the same labels. About 1 mm of uncertainty, more for heights.
+  // Origin: underside, jack edge, middle of the row of jacks. Headphones are at +x.
+  param board_w = 93 mm in 90..96 mm "Board width"
+  param board_d = 50.5 mm in 48..53 mm "Board depth"
+  param board_t = 1.6 mm in 1..2 mm "Board thickness"
+  param barrel_d = 6.2 mm in 5..8 mm "Jack collar"
+  param axis_h = 7.2 mm in 5.5..9 mm "Jack center above the board"
   let right_x = 44.6 mm
   let mid_x = right_x - board_w / 2
   let ax = board_t + axis_h
@@ -20,7 +20,7 @@ part "Soundkarten-Platine" {
   board = extrude(plan, board_t)
   corner_holes = hole(board.top, at: [[right_x - 2.5 mm, -2.5 mm], [right_x - 2.5 mm, 2.5 mm - board_d], [right_x - board_w + 2.5 mm, -2.5 mm], [right_x - board_w + 2.5 mm, 2.5 mm - board_d]], d: 2.2 mm)
 
-  // Sechs Klinkenbuchsen in der echten Reihenfolge und Farbe.
+  // Six jacks in their real order and color.
   sketch j1_plan on board.top { j1 = rect(8.6 mm, 15 mm, center: [36.7 mm, -7.5 mm]) }
   j1 = extrude(j1_plan, 11.5 mm)
   sketch j2_plan on board.top { j2 = rect(8.6 mm, 15 mm, center: [22.6 mm, -7.5 mm]) }
@@ -33,7 +33,7 @@ part "Soundkarten-Platine" {
   j5 = extrude(j5_plan, 11.5 mm)
   sketch j6_plan on board.top { j6 = rect(8.6 mm, 15 mm, center: [-36.2 mm, -7.5 mm]) }
   j6 = extrude(j6_plan, 11.5 mm)
-  // Zwei Mikrofonbuchsen an der Schmalseite, bleiben innen.
+  // Two microphone jacks at the narrow side, they stay inside.
   sketch mic_plan on board.top { mics = rect(15 mm, 8.6 mm, center: [39 mm, -20.8 mm]) + rect(15 mm, 8.6 mm, center: [39 mm, -32.2 mm]) }
   mics = extrude(mic_plan, 11.5 mm)
   sketch mic_barrel_plan on yz(46.5 mm) { barrels = circle(d: barrel_d, center: [-20.8 mm, ax]) + circle(d: barrel_d, center: [-32.2 mm, ax]) }
@@ -43,7 +43,7 @@ part "Soundkarten-Platine" {
   sketch bore_plan on xz(9.8 mm) { bores = repeat(circle(d: 3.6 mm), at: [[36.7 mm, ax], [22.6 mm, ax], [8.6 mm, ax], [-7.9 mm, ax], [-22 mm, ax], [-36.2 mm, ax]]) }
   jack_bores = cut(bore_plan, depth: 14 mm)
 
-  // Gegenüber: optischer Eingang, optischer Ausgang und USB-B.
+  // Opposite: optical input, optical output and USB-B.
   sketch opt_plan on board.top { opt = rect(10 mm, 14 mm, center: [-35.5 mm, 2 mm - board_d]) + rect(10 mm, 14 mm, center: [-20.2 mm, 2 mm - board_d]) }
   optical = extrude(opt_plan, 10 mm)
   sketch opt_hole_plan on optical.front { sockets = rect(7 mm, 7 mm, center: [-35.5 mm, board_t + 5 mm], corner: 1 mm) + rect(7 mm, 7 mm, center: [-20.2 mm, board_t + 5 mm], corner: 1 mm) }
@@ -53,7 +53,7 @@ part "Soundkarten-Platine" {
   sketch usb_hole_plan on usb.front { socket = rect(8.4 mm, 7.8 mm, center: [32.7 mm, board_t + 5.5 mm], corner: 1 mm) }
   usb_socket = cut(usb_hole_plan, depth: 9 mm)
 
-  // CM6206, Quarz, Kondensatoren, Taster und die zwei LEDs.
+  // CM6206, crystal, capacitors, switch and the two LEDs.
   sketch chip_plan on board.top { chip = rect(7 mm, 7 mm, center: [5.5 mm, -39.6 mm]) }
   chip = extrude(chip_plan, 1.5 mm)
   sketch quartz_plan on board.top { quartz = slot(from: [-12.4 mm, -37.6 mm], to: [-6.4 mm, -37.6 mm], width: 4 mm) }

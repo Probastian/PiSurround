@@ -3,10 +3,10 @@ part "Raspberry Pi" {
   material "FR4" (density: 1850 kg/m3)
   color "#3f8f5f"
   bought
-  designation "Raspberry Pi 3B, 3B+ oder 4B"
+  designation "Raspberry Pi 3B, 3B+ or 4B"
   mass 48 g
-  // why: die Audiobuchse steht 2,5 mm über die Platinenkante, daher sitzt der Pi weiter innen.
-  // rough: vereinfachte Platine 85 x 56; Stecker als Blöcke, USB-Seite nach hinten.
+  // why: the audio jack sticks out 2.5 mm over the board edge, so the Pi sits further in.
+  // rough: simplified 85 x 56 board, connectors as blocks, USB side to the back.
   sketch plan on xy { outline = rect(56 mm, 85 mm, center: [0, 0], corner: 3 mm) }
   board = extrude(plan, 1.6 mm)
   mounts = hole(board.top, at: [[-24.5 mm, -39 mm], [24.5 mm, -39 mm], [24.5 mm, 19 mm], [-24.5 mm, 19 mm]], d: 2.7 mm)

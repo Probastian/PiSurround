@@ -1,5 +1,5 @@
 partdown 3
-assembly "Pi-Surround-Gehäuse" {
+assembly "PiSurround case Classic" {
   use base = part("base.part")
   use lid = part("lid.part")
   use knob = part("knob.part")
@@ -37,7 +37,7 @@ assembly "Pi-Surround-Gehäuse" {
   joint display_clips_b_seat = fixed(panel.clip_b, display_clips_b.seat, same_way: true)
   joint display_screws_seat = fixed(display_clips.screw, display_screws.seat, same_way: true)
   joint display_screws_b_seat = fixed(display_clips_b.screw, display_screws_b.seat, same_way: true)
-  // Rechts Lautstärke, links Menü und Quelle.
+  // Volume on the right, menu and source on the left.
   joint volume = revolute(base.knob_seat, knob.back, limit: -150..150 deg, at: 0 deg)
   joint menu = revolute(base.menu_seat, menu_knob.back, limit: -150..150 deg, at: 0 deg)
   joint feet_seat = fixed(base.feet_at, feet.seat, same_way: true)

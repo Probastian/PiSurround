@@ -1,9 +1,9 @@
 partdown 3
-part "Klebefuß" {
+part "Stick-on foot" {
   material "Rubber" (density: 1200 kg/m3)
   color "#4a4b4d"
   bought
-  designation "Gummifuß selbstklebend 12 x 5.5 mm"
+  designation "Rubber foot, self-adhesive, 12 x 5.5 mm"
   sketch plan on xy { outline = circle(d: 12 mm) }
   pad = extrude(plan, 5.5 mm, draft: 6 deg)
   frame seat = place(origin: [0, 0, 0], z: [0, 0, 1])

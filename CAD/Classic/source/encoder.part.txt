@@ -1,11 +1,11 @@
 partdown 3
-part "Drehgeber" {
+part "Rotary encoder" {
   material "304 stainless"
   color "#a9adb2"
   bought
-  designation "EC11 mit Taster, D-Welle 6 mm, 15 mm lang"
+  designation "EC11 with push switch, 6 mm D shaft, 15 mm long"
   mass 8 g
-  // rough: z = 0 ist die Außenseite der Front, Wand 2.8.
+  // rough: z = 0 is the outside of the front, wall 2.8.
   sketch can_plan on xy(-9.4 mm) { can = rect(12 mm, 13 mm) }
   can = extrude(can_plan, 6.6 mm)
   sketch bush_plan on can.top { bush = circle(d: 7 mm) }

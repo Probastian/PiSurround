@@ -1,23 +1,23 @@
 partdown 3
-part "OLED-Display" {
+part "OLED display" {
   material "FR4" (density: 1850 kg/m3)
   color "#08090a"
   bought
-  designation "OLED-Modul 3.12 Zoll, 256 x 64, SSD1322, SPI, 7 Stifte"
+  designation "OLED module 3.12 inch, 256 x 64, SSD1322, SPI, 7 pins"
   mass 35 g
-  // rough: Umriss nach Händlerangaben, je nach Verkäufer 100 bis 102 x 32.5 bis 35, bis 6.3 dick. Lage von Glas, Bauteilen und Stiften ist angenommen.
-  param module_w = 102 mm in 98..103 mm "Platinenbreite"
-  param module_h = 35 mm in 32..36 mm "Platinenhöhe"
-  param clamp_t = 4.5 mm in 2.6..6.3 mm "Glas vorn bis Platine hinten"
+  // rough: outline from sellers' listings, 100 to 102 x 32.5 to 35 and up to 6.3 thick. The position of glass, components and pins is assumed.
+  param module_w = 102 mm in 98..103 mm "Board width"
+  param module_h = 35 mm in 32..36 mm "Board height"
+  param clamp_t = 4.5 mm in 2.6..6.3 mm "Glass front to board back"
   let glass_t = 2.2 mm
-  // z = 0 ist die Vorderseite des Glases, +z zeigt zum Betrachter.
+  // z = 0 is the front of the glass, +z points at the viewer.
   sketch pcb_plan on xy(-glass_t) { outline = rect(module_w, module_h, corner: 1.5 mm) }
   pcb = extrude(pcb_plan, clamp_t - glass_t, down: true)
   sketch glass_plan on xy { outline = rect(88 mm, 27.8 mm) }
   glass = extrude(glass_plan, glass_t + 0.1 mm, down: true)
   sketch chip_plan on xy(-clamp_t) { parts = rect(9 mm, 6 mm, center: [8 mm, 3 mm]) + rect(5 mm, 5 mm, center: [-14 mm, -4 mm]) + rect(4 mm, 7 mm, center: [28 mm, -5 mm]) }
   chips = extrude(chip_plan, 1.8 mm, down: true)
-  // Sieben Stifte, hier am linken Rand, mit aufgestecktem Kabel.
+  // Seven pins, here at the left edge, with the cable plugged in.
   sketch plug_plan on xy(-clamp_t) { plug = rect(2.6 mm, 17.8 mm, center: [-47.4 mm, 0]) }
   plug = extrude(plug_plan, 16 mm, down: true)
 

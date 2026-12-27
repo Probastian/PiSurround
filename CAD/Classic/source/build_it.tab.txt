@@ -1,110 +1,110 @@
 {
  "title": "Build it",
- "about": "Drucken, verkabeln und zuschrauben",
+ "about": "Print, wire and close the case",
  "show": "build",
  "format": "4.160",
  "buy": [
   {
-   "name": "{material}-Filament, hellgrau",
+   "name": "{material} filament, light gray",
    "parts": [
     "base.part",
     "lid.part"
    ],
-   "note": "Etwa {parts.mass as mass}, für: {parts}",
+   "note": "About {parts.mass as mass}, for: {parts}",
    "inputs": [
     "material = PETG"
    ]
   },
   {
-   "name": "{material}-Filament, orange",
+   "name": "{material} filament, orange",
    "parts": [
     "knob.part",
     "jack_plate.part",
     "board_clip.part",
     "display_clip.part"
    ],
-   "note": "Etwa {parts.mass as mass}, für: {parts}",
+   "note": "About {parts.mass as mass}, for: {parts}",
    "inputs": [
     "material = PETG"
    ]
   },
   {
-   "name": "{material}-Filament, anthrazit",
+   "name": "{material} filament, charcoal",
    "parts": [
     "display_panel.part"
    ],
-   "note": "Etwa {parts.mass as mass}, für: {parts}",
+   "note": "About {parts.mass as mass}, for: {parts}",
    "inputs": [
     "material = PETG"
    ]
   },
   {
-   "name": "Kabel 3,5-mm-Klinke (stereo) auf 2 x Cinch",
+   "name": "Cable, 3.5 mm stereo plug to 2 x RCA",
    "count": 3,
-   "note": "Länge bis zum Subwoofer. Steckergehäuse höchstens 11 mm dick."
+   "note": "Long enough to reach the subwoofer. Plug body at most 11 mm thick."
   },
   {
-   "name": "Kurzes USB-Kabel, A auf B, etwa 30 cm",
+   "name": "Short USB cable, A to B, about 30 cm",
    "count": 1,
-   "note": "Nur falls das Kabel der Karte zu lang ist."
+   "note": "Only if the cable of the card is too long."
   },
   {
-   "name": "Optisches Kabel (Toslink), flexibel",
+   "name": "Optical cable (Toslink), flexible",
    "count": 1,
-   "note": "Vom Fernseher zur Soundkarte."
+   "note": "From the TV to the sound card."
   },
   {
-   "name": "Steckbrücken Buchse auf offenes Ende, 30 cm",
+   "name": "Jumper wires, socket to open end, 30 cm",
    "count": 13,
-   "note": "Für zwei Drehgeber und den IR-Empfänger."
+   "note": "For two encoders and the IR receiver."
   },
   {
-   "name": "Steckbrücken Buchse auf Buchse, 30 cm",
+   "name": "Jumper wires, socket to socket, 30 cm",
    "count": 7,
-   "note": "Für das Display."
+   "note": "For the display."
   },
   {
-   "name": "Dünnes Schaumstoff-Klebeband, 1 mm",
-   "note": "Ein kurzes Stück, als Polster unter den Displayklemmen."
+   "name": "Thin foam tape, 1 mm",
+   "note": "A short piece, as padding under the display clamps."
   },
   {
-   "name": "IR-Empfänger TSOP4838",
+   "name": "IR receiver TSOP4838",
    "count": 1
   },
   {
-   "name": "Schrauben für Kunststoff M2.5 x 6",
+   "name": "Screws for plastic, M2.5 x 6",
    "count": 4,
-   "note": "Für den Raspberry Pi."
+   "note": "For the Raspberry Pi."
   },
   {
-   "name": "Schwarzes Isolierband",
-   "note": "Zum Abkleben der leuchtenden LEDs."
+   "name": "Black insulating tape",
+   "note": "To cover the lit LEDs."
   },
   {
-   "name": "Kabelbinder, 2,5 mm breit",
+   "name": "Cable ties, 2.5 mm wide",
    "count": 2
   },
   {
-   "name": "Netzteil passend zum Pi",
+   "name": "Power supply for your Pi",
    "count": 1,
-   "note": "Pi 4: USB-C, 5,1 V / 3 A. Pi 3: Micro-USB, 5,1 V / 2,5 A."
+   "note": "Pi 4: USB-C, 5.1 V / 3 A. Pi 3: Micro-USB, 5.1 V / 2.5 A."
   },
   {
-   "name": "microSD-Karte, 16 GB oder mehr",
+   "name": "microSD card, 16 GB or more",
    "count": 1
   },
   {
-   "name": "Lötzinn und Schrumpfschlauch"
+   "name": "Solder and heat-shrink tubing"
   }
  ],
  "tools": [
-  "Kreuzschlitz-Schraubendreher PH1 und PH2",
-  "Dünner Kunststoffhebel oder Plektrum",
-  "Schlüssel für 10 mm",
-  "Lötkolben",
-  "Heißklebepistole",
-  "Seitenschneider",
-  "Messschieber"
+  "Phillips screwdrivers PH1 and PH2",
+  "Thin plastic pry tool or guitar pick",
+  "10 mm wrench",
+  "Soldering iron",
+  "Hot glue gun",
+  "Side cutters",
+  "Calipers"
  ],
  "inputs": [
   "90 mm <= card.board_w <= 96 mm",
@@ -117,24 +117,24 @@
  ],
  "before": [
   {
-   "title": "Soundkarte im Originalgehäuse testen",
-   "note": "Noch nichts öffnen, danach ist die Rückgabe wohl weg.\nKarte per USB an den Pi anstecken.\npisurround-cardtest starten, alle Kanäle anhören.\nAuch den optischen Eingang mit dem Fernseher prüfen."
+   "title": "Test the sound card in its own shell",
+   "note": "Don't open anything yet, or you probably can't return it.\nPlug the card into the Pi by USB.\nRun pisurround-cardtest and listen to every channel.\nCheck the optical input with the TV too."
   },
   {
-   "title": "Nur die Buchsenplatte drucken",
-   "note": "Kleines Teil zuerst, dauert nicht lange.\nAußen an die noch geschlossene Karte halten.\nSitzen alle sechs Löcher über den Buchsen?\nSonst zuerst „Löcher seitlich verschieben“ ändern."
+   "title": "Print only the jack plate",
+   "note": "Start with this small, quick part.\nHold it against the closed card from outside.\nDo all six holes sit over the jacks?\nIf not, change “Shift holes sideways” first."
   },
   {
-   "title": "Soundkarte öffnen und nachmessen",
-   "note": "USB-Kabel abziehen. Schrauben suchen, auch unter Füßen.\nSchale mit dem Kunststoffhebel rundum aufklipsen.\nPlatine nur am Rand anfassen.\nIm Modell: {card.board_w as length} x {card.board_d as length}, {card.board_t as length} dick.\nWeicht deine ab, erst die Maße ändern, dann drucken."
+   "title": "Open the sound card and measure it",
+   "note": "Unplug USB. Look for screws, also under the feet.\nPry the shell open all around with the plastic tool.\nTouch the board only at its edges.\nIn the model: {card.board_w as length} x {card.board_d as length}, {card.board_t as length} thick.\nIf yours differs, change the sizes before you print."
   },
   {
-   "title": "Displaymodul nachmessen",
-   "note": "Die Module sind je nach Verkäufer verschieden.\nIm Modell: {display.module_w as length} x {display.module_h as length}.\nVom Glas vorn bis zur Platine hinten: {display.clamp_t as length}.\nWeicht deins ab, erst die Maße ändern, dann drucken."
+   "title": "Measure the display module",
+   "note": "The modules differ by seller.\nIn the model: {display.module_w as length} x {display.module_h as length}.\nFrom glass front to board back: {display.clamp_t as length}.\nIf yours differs, change the sizes before you print."
   },
   {
-   "title": "Blende vor dem Gehäuse drucken",
-   "note": "Modul von hinten an die Blende halten.\nIst das ganze Leuchtfeld im Fenster zu sehen?\nSonst Fenstergröße oder Lage an der Blende ändern.\nBei einem anderen Modul wird nur die Blende neu gedruckt."
+   "title": "Print the panel before the case",
+   "note": "Hold the module against the panel from behind.\nCan you see the whole lit area in the window?\nIf not, change the window size or position at the panel.\nFor another module, only the panel is printed again."
   }
  ],
  "flexible": [
@@ -143,8 +143,8 @@
  ],
  "steps": [
   {
-   "title": "Klebefüße unter den Kasten kleben",
-   "note": "Boden entfetten, Füße in die vier Mulden drücken.",
+   "title": "Stick the feet under the box",
+   "note": "Degrease the floor, press the feet into the four dimples.",
    "moves": [
     {
      "on": "base",
@@ -160,16 +160,16 @@
    ]
   },
   {
-   "title": "Beide Drehgeber mit Kabeln verlöten",
-   "note": "Je fünf Kabel, beide Drehgeber gleich.\nSeite mit drei Stiften: A, Masse (Mitte), B.\nSeite mit zwei Stiften: Taster und Masse.\nJede Lötstelle mit Schrumpfschlauch isolieren.",
+   "title": "Solder wires to both encoders",
+   "note": "Five wires each, both encoders alike.\nSide with three pins: A, ground (middle), B.\nSide with two pins: switch and ground.\nInsulate every joint with heat-shrink tubing.",
    "show": [
     "encoder",
     "menu_encoder"
    ]
   },
   {
-   "title": "Drehgeber links und rechts einschrauben",
-   "note": "Mutter abdrehen, Drehgeber von innen durchstecken.\nNase abknipsen, falls sie im Weg ist.\nMutter außen nur leicht anziehen.\nKabel beschriften: links Menü, rechts Lautstärke.",
+   "title": "Screw in the encoders, left and right",
+   "note": "Take off the nut, push the encoder through from inside.\nSnip off its small lug if it's in the way.\nTighten the outer nut only lightly.\nLabel the wires: menu left, volume right.",
    "moves": [
     {
      "add": "encoder",
@@ -188,8 +188,8 @@
    ]
   },
   {
-   "title": "IR-Empfänger in die Blende kleben",
-   "note": "Drei Kabel anlöten und einzeln isolieren.\nLinse nach vorn in die Tasche, Beinchen nach hinten.\nMit einem Tropfen Heißkleber halten.",
+   "title": "Glue the IR receiver into the panel",
+   "note": "Solder three wires and insulate each.\nLens to the front of the pocket, legs to the back.\nHold it with a drop of hot glue.",
    "do": {
     "tool": "glue_gun",
     "at": [
@@ -206,15 +206,15 @@
    ]
   },
   {
-   "title": "Display auf 4-Draht-SPI stellen",
-   "note": "Viele Module kommen anders eingestellt.\nHinten auf der Platine steht eine Tabelle mit Lötbrücken.\nBrücke oder Widerstand für „4SPI“ umlöten.\nPlatine nur am Rand anfassen.",
+   "title": "Set the display to 4-wire SPI",
+   "note": "Many modules come with another setting.\nA table of solder bridges is printed on the back of the board.\nMove the bridge or resistor to “4SPI”.\nTouch the board only at its edges.",
    "show": [
     "display"
    ]
   },
   {
-   "title": "Display hinter das Fenster legen",
-   "note": "Blende mit der Außenseite auf ein weiches Tuch legen.\nSchutzfolie abziehen, Glas nach unten einlegen.\nSchieben, bis das Leuchtfeld mittig im Fenster sitzt.",
+   "title": "Lay the display behind the window",
+   "note": "Lay the panel face down on a soft cloth.\nPeel off the film and put the glass in face down.\nShift it until the lit area is centered in the window.",
    "moves": [
     {
      "add": "display",
@@ -224,8 +224,8 @@
    ]
   },
   {
-   "title": "Display mit vier Klemmen halten",
-   "note": "Schaumstoffband auf jede Nase kleben.\nNase auf den Platinenrand, nicht auf Bauteile oder Lötstellen.\nM3 x 10 abwechselnd und nur ganz leicht anziehen.\nZu viel Druck kann das Glas brechen.",
+   "title": "Hold the display with four clamps",
+   "note": "Stick foam tape on each nose.\nRest the noses on the board edge, not on components or solder joints.\nTighten the M3 x 10 screws in turns, very lightly.\nToo much pressure can crack the glass.",
    "moves": [
     {
      "add": [
@@ -248,8 +248,8 @@
    ]
   },
   {
-   "title": "Blende von oben in die Front schieben",
-   "note": "Zwischen Front und Führungen, bis sie unten aufsitzt.\nKlemmt sie, die schrägen Kanten leicht nachfeilen.\nDer Deckel hält sie später fest.",
+   "title": "Slide the panel into the front from above",
+   "note": "Between the front and the guides, until it sits.\nIf it sticks, file the slanted edges a little.\nThe lid will hold it down.",
    "moves": [
     {
      "add": "panel",
@@ -259,8 +259,8 @@
    ]
   },
   {
-   "title": "Raspberry Pi auf die Sockel schrauben",
-   "note": "SD-Karte vorher einstecken.\nUSB-Buchsen zeigen nach vorn, Stromanschluss nach links.\nVier Schrauben M2.5 x 6, nur handfest.",
+   "title": "Screw the Raspberry Pi to its posts",
+   "note": "Insert the SD card first.\nUSB ports to the front, power socket to the left.\nFour screws M2.5 x 6, hand-tight only.",
    "moves": [
     {
      "add": "pi",
@@ -270,8 +270,8 @@
    ]
   },
   {
-   "title": "Rechten Drehgeber anstecken: Lautstärke",
-   "note": "Pi muss stromlos sein.\nPin 1 liegt hinten, in der Reihe zur Pi-Mitte.\nA: Pin 11 (GPIO 17)\nB: Pin 13 (GPIO 27)\nMasse: Pin 9\nTaster: Pin 15 (GPIO 22)\nTaster-Masse: Pin 20",
+   "title": "Connect the right encoder: volume",
+   "note": "The Pi must have no power.\nPin 1 is at the back, in the row nearer the middle of the Pi.\nA: pin 11 (GPIO 17)\nB: pin 13 (GPIO 27)\nGround: pin 9\nSwitch: pin 15 (GPIO 22)\nSwitch ground: pin 20",
    "wires": [
     {
      "color": [
@@ -361,8 +361,8 @@
    ]
   },
   {
-   "title": "Linken Drehgeber anstecken: Menü",
-   "note": "A: Pin 29 (GPIO 5)\nB: Pin 31 (GPIO 6)\nMasse: Pin 30\nTaster: Pin 33 (GPIO 13)\nTaster-Masse: Pin 34",
+   "title": "Connect the left encoder: menu",
+   "note": "A: pin 29 (GPIO 5)\nB: pin 31 (GPIO 6)\nGround: pin 30\nSwitch: pin 33 (GPIO 13)\nSwitch ground: pin 34",
    "wires": [
     {
      "color": [
@@ -452,8 +452,8 @@
    ]
   },
   {
-   "title": "Display am Pi anstecken",
-   "note": "Nach dem Aufdruck gehen, die Reihenfolge ist je Modul anders.\nVCC: Pin 17 (3,3 V, nie 5 V)\nGND: Pin 25\nSCLK: Pin 23 (GPIO 11)\nSDIN oder MOSI: Pin 19 (GPIO 10)\nCS: Pin 24 (GPIO 8)\nDC: Pin 22 (GPIO 25)\nRES: Pin 18 (GPIO 24)",
+   "title": "Connect the display to the Pi",
+   "note": "Go by the printed labels, the order differs by module.\nVCC: pin 17 (3.3 V, never 5 V)\nGND: pin 25\nSCLK: pin 23 (GPIO 11)\nSDIN or MOSI: pin 19 (GPIO 10)\nCS: pin 24 (GPIO 8)\nDC: pin 22 (GPIO 25)\nRES: pin 18 (GPIO 24)",
    "wires": [
     {
      "color": [
@@ -532,8 +532,8 @@
    ]
   },
   {
-   "title": "IR-Empfänger am Pi anstecken",
-   "note": "Linse zeigt zu dir, Beinchen nach unten gedacht:\nlinks Signal: Pin 12 (GPIO 18)\nMitte Masse: Pin 14\nrechts Plus: Pin 1 (3,3 V, nie 5 V)\nBelegung im Datenblatt deines Typs prüfen.",
+   "title": "Connect the IR receiver to the Pi",
+   "note": "With the lens facing you and the legs down:\nleft signal: pin 12 (GPIO 18)\nmiddle ground: pin 14\nright plus: pin 1 (3.3 V, never 5 V)\nCheck the pinout in the datasheet of your type.",
    "wires": [
     {
      "color": [
@@ -582,15 +582,15 @@
    ]
   },
   {
-   "title": "LEDs der Soundkarte abkleben",
-   "note": "Schwarzes Isolierband über beide LEDs, zwei Lagen.\nAndere Bauteile frei lassen.",
+   "title": "Cover the LEDs of the sound card",
+   "note": "Black insulating tape over both LEDs, two layers.\nLeave other components free.",
    "show": [
     "card"
    ]
   },
   {
-   "title": "Buchsenplatte von oben einschieben",
-   "note": "Zwischen Rückwand und Führungen schieben, bis sie aufsitzt.\nDie Kerbe oben liegt bei KOPFH.",
+   "title": "Slide the jack plate in from above",
+   "note": "Push it between the back wall and the guides until it sits.\nThe notch at the top is on the PHONES side.",
    "moves": [
     {
      "on": "base",
@@ -604,8 +604,8 @@
    ]
   },
   {
-   "title": "Platine in die Rückwand schieben",
-   "note": "Flach ablegen, dann gerade nach hinten schieben.\nAlle sechs Buchsen müssen frei durch die Platte gehen.\nKlemmt es, die Löcher nachfeilen. Nie drücken.",
+   "title": "Push the board into the back wall",
+   "note": "Lay it flat, then push it straight back.\nAll six jacks must pass freely through the plate.\nIf it sticks, file the holes. Never force it.",
    "moves": [
     {
      "add": "card",
@@ -620,8 +620,8 @@
    ]
   },
   {
-   "title": "Platine mit zwei Klemmen sichern",
-   "note": "Nase über den Platinenrand schieben.\nSie darf kein Bauteil und keine Lötstelle berühren.\nSchrauben M3 x 10 nur handfest.\nEin Klinkenstecker muss sich stecken lassen, ohne dass etwas wackelt.",
+   "title": "Secure the board with two clamps",
+   "note": "Push the nose over the board edge.\nIt must not touch any component or solder joint.\nScrews M3 x 10, hand-tight only.\nPlugging in a jack must not move anything.",
    "moves": [
     {
      "add": "clips",
@@ -638,8 +638,8 @@
    ]
   },
   {
-   "title": "Soundkarte mit dem Pi verbinden",
-   "note": "USB-B in die Karte, USB-A in den Pi.\nKabel vorn um die Trennwand legen.\nLüftungsschlitze im Boden frei lassen.",
+   "title": "Connect the sound card to the Pi",
+   "note": "USB-B into the card, USB-A into the Pi.\nLay the cable around the front of the partition.\nKeep the vents in the floor clear.",
    "wires": [
     {
      "color": [
@@ -666,8 +666,8 @@
    ]
   },
   {
-   "title": "Optisches Kabel in S/PDIF IN stecken",
-   "note": "Kabel hinten in die Kerbe legen, vorn um die Trennwand führen.\nEs gibt zwei optische Buchsen: nimm IN, nicht OUT.\nNie enger als 3 cm Radius biegen.\nLocker mit einem Kabelbinder am Steg sichern.",
+   "title": "Plug the optical cable into S/PDIF IN",
+   "note": "Lay the cable into the notch at the back and lead it around the front of the partition.\nThere are two optical sockets: use IN, not OUT.\nNever bend it tighter than a 3 cm radius.\nHold it loosely to the bar with a cable tie.",
    "wires": [
     {
      "color": [
@@ -693,8 +693,8 @@
    ]
   },
   {
-   "title": "Deckel auflegen",
-   "note": "Kabel aus dem Rand schieben.\nDie Zunge schließt den Durchlass hinten.\nDer Deckel muss ohne Druck aufliegen.",
+   "title": "Put on the lid",
+   "note": "Push the cables clear of the rim.\nThe tongue closes the exit at the back.\nThe lid must sit without force.",
    "moves": [
     {
      "add": "lid",
@@ -704,8 +704,8 @@
    ]
   },
   {
-   "title": "Deckel von unten festschrauben",
-   "note": "Vier Schrauben M3 x 20 über Kreuz.\nAufhören, sobald der Kopf anliegt.",
+   "title": "Screw down the lid from below",
+   "note": "Four screws M3 x 20, crosswise.\nStop as soon as the head touches.",
    "moves": [
     {
      "on": "base",
@@ -721,8 +721,8 @@
    ]
   },
   {
-   "title": "Beide Drehknöpfe aufstecken",
-   "note": "Flache Seite der Welle auf die flache Seite im Knopf.\nBeide müssen sich drücken lassen, ohne zu schleifen.",
+   "title": "Push on both knobs",
+   "note": "Match the flat of the shaft to the flat in the knob.\nBoth must click without rubbing.",
    "moves": [
     {
      "on": "base",
@@ -745,8 +745,8 @@
    ]
   },
   {
-   "title": "Leise in Betrieb nehmen",
-   "note": "Klinke in FRONT: Cinch an FL und FR.\nKlinke in REAR: Cinch an RL und RR.\nKlinke in C/SW: Cinch an Center und Sub.\nSubwoofer ganz leise stellen.\nNetzteil links in den Pi stecken, Testton je Kanal hören.\nBleibt das Display dunkel, Strom trennen und Lötbrücke und Kabel prüfen.\nSind C und SW vertauscht, die beiden Cinchstecker tauschen.\nNach 30 Minuten prüfen, ob der Pi zu heiß wird.",
+   "title": "Start it up quietly",
+   "note": "Plug in FRONT: RCA to FL and FR.\nPlug in REAR: RCA to RL and RR.\nPlug in C/SW: RCA to center and sub.\nTurn the subwoofer down very low.\nPlug the power supply into the Pi on the left, listen to the test tone of each channel.\nIf the display stays dark, cut the power and check the solder bridge and wires.\nIf C and SW are swapped, swap the two RCA plugs.\nAfter 30 minutes, check whether the Pi gets too hot.",
    "moves": [
     {
      "add": "display_image",

@@ -1,21 +1,21 @@
 partdown 3
-part "Displayblende" {
+part "Display panel" {
   material "PETG"
   color "#2b2d30"
   made by print(walls: 3, infill: 40, supports: false)
   or made by print(process: "SLS"), material "PA12"
 
   use base = part("base.part")
-  // why: Module sind je nach Verkäufer verschieden. Passt das Fenster nicht, wird nur diese Blende neu gedruckt.
-  param win_w = 79 mm in 74..86 mm "Fensterbreite"
-  param win_h = 21.4 mm in 18..26 mm "Fensterhöhe"
-  param win_dx = 0 mm in -3..3 mm "Fenster seitlich verschieben"
-  param win_dz = 0 mm in -4..4 mm "Fenster in der Höhe verschieben"
-  param gap = 0.25 mm in 0.15..0.4 mm "Spiel im Ausschnitt"
-  param ir_d = 6 mm in 4..6.4 mm "Fenster für IR-Empfänger"
-  param post_h = 6.5 mm in 6..8 mm "Höhe der Klemmpfosten"
+  // why: modules differ by seller. If the window doesn't fit, only this panel is printed again.
+  param win_w = 79 mm in 74..86 mm "Window width"
+  param win_h = 21.4 mm in 18..26 mm "Window height"
+  param win_dx = 0 mm in -3..3 mm "Shift window sideways"
+  param win_dz = 0 mm in -4..4 mm "Shift window up or down"
+  param gap = 0.25 mm in 0.15..0.4 mm "Gap in the opening"
+  param ir_d = 6 mm in 4..6.4 mm "Window for the IR receiver"
+  param post_h = 6.5 mm in 6..8 mm "Height of the clamp posts"
   let t = base.wall
-  // Ursprung: Fenstermitte an der Außenseite der Front, y zeigt nach innen.
+  // Origin: middle of the window on the outside of the front, y points inward.
   let half = 62 mm - gap
   let low = base.floor_t + 3.5 mm + gap - 25 mm
   let high = 44 mm - 0.2 mm - 25 mm
@@ -23,15 +23,15 @@ part "Displayblende" {
   sketch out_plan on xz { outline = rect(2 * half, high - low, center: [0, (high + low) / 2]) }
   sketch in_plan on xz(-t) { outline = rect(2 * (half + t), high - low + t, center: [0, (high + low - t) / 2]) }
   plate = loft([in_plan, out_plan])
-  // Fenster mit schräger Kante.
+  // Window with a beveled edge.
   sketch win_plan on xz { win = rect(win_w, win_h, center: [win_dx, win_dz], corner: 1 mm) }
   window = cut(win_plan)
   win_edge = chamfer(edges(plate.front, window.walls), 1.2 mm)
-  // Vier Pfosten für die Klemmen, neben der Platine.
+  // Four posts for the clamps, beside the board.
   sketch post_plan on xz(-t + 0.5 mm) { posts = repeat(circle(d: 7 mm), at: [[-56 mm, -13 mm], [56 mm, -13 mm], [56 mm, 13 mm], [-56 mm, 13 mm]]) }
   posts = extrude(post_plan, post_h + 0.5 mm, down: true)
   pilots = hole(posts.back, at: [[-56 mm, -13 mm], [56 mm, -13 mm], [56 mm, 13 mm], [-56 mm, 13 mm]], d: 2.6 mm, depth: post_h + t - 1.6 mm)
-  // rough: Tasche für einen TSOP4838, Beinchen nach hinten, mit Heißkleber fixieren.
+  // rough: pocket for a TSOP4838, legs to the back, held with hot glue.
   sketch ir_plan on xz(-t + 0.5 mm) { holder = rect(9 mm, 10 mm, center: [56.2 mm, 0], corner: 0.8 mm) }
   ir_holder = extrude(ir_plan, 5.5 mm, down: true)
   sketch ir_pocket_plan on ir_holder.back { pocket = rect(6.4 mm, 7.4 mm, center: [-56.2 mm, 0]) }
