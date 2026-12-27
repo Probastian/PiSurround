@@ -6,6 +6,8 @@ from aiohttp import web
 import i18n
 from i18n import Err, builtin
 from front import Front
+import calibration
+from measuring import Measuring
 from netclient import Net, WEB, own_host
 from nowplaying import NowPlaying
 
@@ -18,7 +20,7 @@ SOURCES = ["auto", "tv", "airplay", "spotify", "bluetooth"]
 ACTIONS = ["volume_up", "volume_down", "mute", "next_source", "next_profile", "night"] + [f"source_{s}" for s in SOURCES]
 SOUND = 343.0
 START = os.environ.get("PISURROUND_START", "engine.start")   # next to the configuration: commands that let the engine play correctly before the control service is up
-STEPS = ("language", "name", "wifi", "card", "speakers", "room", "levels", "tv", "remote", "done")
+STEPS = ("language", "name", "wifi", "card", "speakers", "room", "measure", "levels", "tv", "remote", "done")
 NEQ = 8                                  # EQ bands per speaker, as in dsp.h
 
 def profile(**k):
@@ -38,6 +40,7 @@ DEFAULT = {
     },
     "room": {"width": 4.5, "depth": 4.0, "listener": [2.25, 2.6], "level_compensation": True,
              "speakers": {"FL": [1.0, .4], "FR": [3.5, .4], "FC": [2.25, .35], "LFE": [.5, .4], "RL": [.8, 3.6], "RR": [3.7, 3.6]}},
+    "calibration": None,                  # result of the measurement with the phone, see calibration.py. The drawing stays untouched
     "lipsync": 0, "trims": {s: 0 for s in SOURCES[1:]},
     "display": {"timeout": 8, "brightness": 5, "on_change": False},
     "map": None,                          # order of the outputs, None = as the card reports them
@@ -96,6 +99,18 @@ def alignment(room):
     return {c: {"distance": round(v, 2), "delay": round((far - v) / SOUND * 1000, 2),
                 "gain": round(20 * math.log10(v / far), 2) if room["level_compensation"] else 0.0} for c, v in d.items()}
 
+def tuned(cfg, bypass=False):
+    """What the speakers really get: from the measurement if there is one and it is switched on, otherwise from the drawing."""
+    al = alignment(cfg["room"]); m = cfg["calibration"]; use = bool(m and m["on"] and not bypass); invert = cfg["profiles"][cfg["profile"]]["sub_invert"]
+    for c, a in al.items():
+        a["polarity"] = -1 if c == "LFE" and invert else 1; a["measured"] = use; a["filters"] = m["filters"][c] if m else []
+        if not use: continue
+        a["delay"] = m["delays"][c]
+        if m["gains"][c] is not None: a["gain"] = m["gains"][c]
+        if m["polarity"][c]: a["polarity"] = m["polarity"][c]
+        if m.get("distances") and c in m["distances"]: a["distance"] = m["distances"][c]
+    return al
+
 def check_mqtt(m):
     if set(m) != {"host", "port", "user", "password"}: raise Err("error.value", field="mqtt")
     if not all(isinstance(m[k], str) and len(m[k]) <= 200 for k in ("host", "user", "password")): raise Err("error.value", field="mqtt")
@@ -134,8 +149,8 @@ class Control:
         self.path, self.engine, self.cfg = Path(cfg_path), Engine(sock), copy.deepcopy(DEFAULT)
         self.quiet = {}; self.last_key = None; self.applied_mqtt = None
         self.status, self.clients, self.online, self.mqtt, self.learn, self._save = {}, set(), False, None, None, None
-        self.test = None; self.test_task = None; self.compare = False; self.compare_task = None; self.sent = []; self.sent_to = None; self.push_lock = asyncio.Lock()
-        self.now = NowPlaying(self); self.front = Front(self); self.net = Net(self)
+        self.test = None; self.test_task = None; self.compare = self.bypass = False; self.compare_task = None; self.sent = []; self.sent_to = None; self.push_lock = asyncio.Lock()
+        self.now = NowPlaying(self); self.front = Front(self); self.net = Net(self); self.measuring = Measuring(self)
         if self.path.exists():
             # Whoever already has a configuration isn't sent through the wizard again
             try: self.cfg.update({"setup": {"done": True, "step": "done"}, **upgrade(json.loads(self.path.read_text()))})
@@ -145,6 +160,7 @@ class Control:
                 for k, v in profile().items(): p.setdefault(k, v)
                 for bands in p["eq"].values():
                     for b in bands: b.setdefault("t", 0)
+            if self.cfg["calibration"] is not None and not calibration.check(self.cfg["calibration"]): self.cfg["calibration"] = None
         elif os.environ.get("PISURROUND_LANG") in i18n.CODES: self.cfg["language"] = os.environ["PISURROUND_LANG"]       # install.sh --lang=
         if self.cfg["language"] not in i18n.CODES: self.cfg["language"] = i18n.DEFAULT
         i18n.use(self.cfg["language"])
@@ -166,16 +182,19 @@ class Control:
         q = self.path.with_name(START); t = q.with_suffix(".tmp"); t.write_text("\n".join(self.commands(start=True)) + "\n"); os.replace(t, q)
 
     def commands(self, start=False):
-        c = self.cfg; volume = min(c["volume"], 40) if start else c["volume"]; p = c["profiles"][c["profile"]]; al = alignment(c["room"])
+        c = self.cfg; volume = min(c["volume"], 40) if start else c["volume"]; p = c["profiles"][c["profile"]]; al = tuned(c, self.bypass and not start)
         out = [f"maxvolume {c['max_db']}", f"volume {percent_to_db(volume, c['max_db'])}", f"mute {int(c['mute'])}",
                f"source {c['source']}", f"upmix {p['upmix']}", f"crossover {p['crossover']}", f"lfe {p['lfe']}",
                f"center {p['center']}", f"surround {p['surround']}",
                f"bass {p['bass']}", f"treble {p['treble']}", f"dialog {p['dialog']}", f"loudness {int(p['loudness'])}", f"night {p['night']}",
-               f"subsonic {p['subsonic']}", f"polarity LFE {-1 if p['sub_invert'] else 1}", f"eqoff {int(self.compare and not start)}", f"lipsync {c['lipsync']}"]
+               f"subsonic {p['subsonic']}", f"eqoff {int(self.compare and not start)}", f"lipsync {c['lipsync']}", f"corroff {int(not (c['calibration'] and c['calibration']['on'] and c['calibration']['filters_on']) or self.bypass and not start)}"]
         if c["map"]: out.append("map " + ",".join(map(str, c["map"])))
         out += [f"trim {s} {v}" for s, v in c["trims"].items()]
         for ch in CH:
-            out += [f"gain {ch} {max(-24, min(12, p['gains'][ch] + al[ch]['gain'])):.2f}", f"delay {ch} {al[ch]['delay']}"]
+            out += [f"gain {ch} {max(-24, min(12, p['gains'][ch] + al[ch]['gain'])):.2f}", f"delay {ch} {al[ch]['delay']}", f"polarity {ch} {al[ch]['polarity']}"]
+            for i in range(calibration.NCORR):
+                b = al[ch]["filters"][i] if i < len(al[ch]["filters"]) else None
+                out.append(f"corr {ch} {i} 1 {b['f']} {b['g']} {b['q']}" if b else f"corr {ch} {i} 0 100 0 1")
             for i in range(NEQ):
                 b = p["eq"][ch][i] if i < len(p["eq"][ch]) else None
                 out.append(f"eq {ch} {i} 1 {b['f']} {b['g']} {b['q']} {b['t']}" if b else f"eq {ch} {i} 0 1000 0 1")
@@ -194,8 +213,8 @@ class Control:
 
     def public(self):
         c = copy.deepcopy(self.cfg); c["mqtt"]["password"] = bool(c["mqtt"]["password"])
-        return {"id": c.pop("id"), "version": VERSION, "languages": i18n.names(), "config": c, "alignment": alignment(c["room"]), "status": self.status, "online": self.online,
-                "learn": self.learn, "test": self.test, "track": self.now.current(), "compare": self.compare, "actions": ACTIONS, "net": self.net.public(),
+        return {"id": c.pop("id"), "version": VERSION, "languages": i18n.names(), "config": c, "alignment": tuned(c), "measure": self.measuring.public(), "status": self.status, "online": self.online,
+                "learn": self.learn, "test": self.test, "track": self.now.current(), "compare": self.compare, "bypass": self.bypass, "actions": ACTIONS, "net": self.net.public(),
                 "homeassistant": {"integration": any(v == "homeassistant" for v in self.quiet.values()), "mqtt": bool(self.mqtt and self.mqtt.up)}}
     async def _send(self, group, msg):
         async def one(ws):
@@ -256,6 +275,10 @@ class Control:
                 if set(r) != set(DEFAULT["room"]): raise Err("error.value", field="room")
                 for q in [r["listener"], *r["speakers"].values()]: q[0] = min(q[0], r["width"]); q[1] = min(q[1], r["depth"])
                 check_room(r)
+            elif k == "calibration":                             # switch on or off, or forget it (None)
+                if v is None: n[k] = None
+                elif not n[k] or set(v) - {"on", "filters_on"} or not all(isinstance(x, bool) for x in v.values()): raise Err("error.value", field="calibration")
+                else: n[k].update(v)
             elif k == "name":
                 v = str(v).strip()
                 if not re.fullmatch(r"[\w \-+.]{1,30}", v): raise Err("error.name")
@@ -311,6 +334,9 @@ class Control:
 
     async def testtone(self, ch):
         if ch not in CH and ch != "off": raise Err("error.value", field="channel")
+        if self.measuring.playing:
+            if ch == "off": return
+            raise Err("measure.error.busy")
         if self.test_task: self.test_task.cancel(); self.test_task = None
         await self.engine.send(f"test {ch}"); self.test = None if ch == "off" else ch
         if self.test:
@@ -318,11 +344,11 @@ class Control:
             self.test_task = asyncio.create_task(stop())
         await self.broadcast()
 
-    async def set_compare(self, on):
-        """Turn off equalizer and tone controls briefly, to compare. Ends by itself after 30 s."""
-        if not isinstance(on, bool): raise Err("error.value", field="on")
+    async def set_compare(self, on, what="sound"):
+        """Turn off equalizer and tone controls (sound) or the result of the measurement (room) briefly, to compare. Ends by itself after 30 s."""
+        if not isinstance(on, bool) or what not in ("sound", "room"): raise Err("error.value", field="on")
         if self.compare_task: self.compare_task.cancel(); self.compare_task = None
-        self.compare = on
+        self.compare, self.bypass = on and what == "sound", on and what == "room"
         if on:
             async def stop(): await asyncio.sleep(30); self.compare_task = None; await self.set_compare(False)
             self.compare_task = asyncio.create_task(stop())
@@ -437,7 +463,7 @@ def make_app(ctl, background=True):
     async def guard(req, handler):
         if req.method == "GET" and (to := ctl.net.foreign(req.host)): return web.Response(status=302, headers={"Location": to, "Cache-Control": "no-store"})
         # Other websites must not be able to control the device through the browser
-        if req.method != "GET" and req.content_type != "application/json": raise web.HTTPUnsupportedMediaType()
+        if req.method != "GET" and req.content_type != ("audio/wav" if req.path == "/api/measure/recording" else "application/json"): raise web.HTTPUnsupportedMediaType()
         o = req.headers.get("Origin")
         if o and o.split("//")[-1] != req.host: raise web.HTTPForbidden()
         try: return await handler(req)
@@ -453,7 +479,7 @@ def make_app(ctl, background=True):
     async def patch(r): await ctl.patch(await r.json()); return web.json_response({"ok": True})
     async def action(r): await ctl.action((await r.json())["action"]); return web.json_response({"ok": True})
     async def test(r): await ctl.testtone((await r.json())["channel"]); return web.json_response({"ok": True})
-    async def compare(r): await ctl.set_compare((await r.json())["on"]); return web.json_response({"ok": True})
+    async def compare(r): d = await r.json(); await ctl.set_compare(d["on"], d.get("what", "sound")); return web.json_response({"ok": True})
     async def learn(r):
         a = (await r.json())["action"]
         if a is not None and a not in ACTIONS: raise Err("error.unknown", field="action")
@@ -473,6 +499,7 @@ def make_app(ctl, background=True):
         finally: ctl.clients.discard(s); ctl.quiet.pop(s, None)
         if who: await ctl.broadcast()
         return s
+    app.add_routes(ctl.measuring.routes())
     app.add_routes([web.get("/", index), web.get("/lang/{code}.json", lang), web.get("/api/state", state), web.post("/api/set", patch), web.post("/api/action", action),
                     web.post("/api/test", test), web.post("/api/learn", learn), web.post("/api/compare", compare), web.post("/api/net", net), web.get("/ws", ws), web.get("/{rest:.*}", nothing)])
     async def start(app):
@@ -481,6 +508,7 @@ def make_app(ctl, background=True):
         ctl.restart_mqtt()
     async def stop(app):
         for t in app[TASKS]: t.cancel()
+        await ctl.measuring.close()
         await asyncio.gather(*app[TASKS], return_exceptions=True)    # turn the display off cleanly
         for w in [*ctl.clients, *ctl.quiet]: await w.close()
         if ctl.mqtt: ctl.mqtt.stop(); ctl.mqtt = None
