@@ -8,8 +8,8 @@
 <link rel="stylesheet" href="/ui.css"></head><body>
 <div id="app"><main id="home"><header><h1 id="name">PiSurround</h1><button id="open" class="ib plain" data-a="ui.settings"></button></header>
 <div id="live"></div><div id="now" role="status"><strong>PiSurround</strong></div>
-<div class="group"><h2 id="hs" data-t="home.source"></h2><div class="seg" id="src" role="group" aria-labelledby="hs"></div></div>
-<div class="group"><h2 id="hp" data-t="home.profile"></h2><div class="seg" id="prof" role="group" aria-labelledby="hp"></div></div>
+<div class="group"><div class="seg hm-seg" id="src" role="group" data-a="home.source"></div></div>
+<div class="group"><div class="seg hm-seg" id="prof" role="group" data-a="home.profile"></div></div>
 <div id="dock"><div><button id="mute" data-a="home.mute"><svg class="i"><path d="M4 9v6h4l5 4V5L8 9zM17 9l4 6M21 9l-4 6"/></svg></button><button id="down" data-a="home.quieter"><svg class="i"><path d="M5 12h14"/></svg></button>
 <div id="fader" role="slider" tabindex="0" data-a="home.volume" aria-valuemin="0" aria-valuemax="100"><span id="v1"></span><div id="fill"></div><span id="v2" class="over"></span></div><button id="up" data-a="home.louder"><svg class="i"><path d="M5 12h14M12 5v14"/></svg></button></div></div>
 </main><section id="setup" data-a="ui.settings"></section></div>
