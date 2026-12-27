@@ -210,6 +210,12 @@ class Updater:
                 left -= len(b); yield b
         return await self.work(asyncio.ensure_future(self.install(blocks(), d.get("downgrade", False))))
 
+    async def rest(self, r):
+        """Refused in the middle of a file: read on until the other side stops. Closing right away would tear down the connection together with the answer."""
+        async def skip():
+            while await r.read(1 << 18): pass
+        try: await asyncio.wait_for(skip(), 10)
+        except (OSError, asyncio.TimeoutError): pass
     async def serve(self, r, w):
         self.clients.add(w); jobs = set()
         async def run(d, k, op):
@@ -224,7 +230,7 @@ class Updater:
             while line := await r.readline():
                 try: d = json.loads(line); k = d.pop("id", None); op = d.pop("op", None)
                 except (ValueError, AttributeError): break
-                if op == "upload": self.clients.discard(w); await run(d, k, op); break        # this connection now carries the file only
+                if op == "upload": self.clients.discard(w); await run(d, k, op); await self.rest(r); break        # this connection now carries the file only
                 if op not in OPS: w.write((json.dumps({"ok": False, "error": "invalid", "id": k}) + "\n").encode()); continue
                 t = asyncio.ensure_future(run(d, k, op)); jobs.add(t); t.add_done_callback(jobs.discard)      # a long download must not block "cancel"
         except (OSError, ValueError): pass

@@ -34,8 +34,8 @@ def test_channels_in_right_place(tmp_path, streams, codec):
     x, st, _ = run(tmp_path, "decode", streams[codec])
     assert int(st["bursts"]) > 500 and int(st["errors"]) == 0
     for c, f in enumerate(FREQ.values()):
-        got, lvl = freq(x[SR:3*SR, c]); assert abs(got-f) < 2, (c, got); # ffmpeg's experimental DTS encoder attenuates the LFE itself
-        assert abs(lvl-20*np.log10(.25)) < (4 if codec == "dts" and c == 3 else 1), (c, lvl)
+        got, lvl = freq(x[SR:3*SR, c]); assert abs(got-f) < 2, (c, got); # ffmpeg's experimental DTS encoder attenuates the LFE itself: 3 dB on x86, 10 dB on ARM. The decoder built for the Pi gives the same levels as the one on x86
+        assert abs(lvl-20*np.log10(.25)) < (12 if codec == "dts" and c == 3 else 1), (c, lvl)
 
 def test_pcm_bit_exact(tmp_path):
     p = pcm(2); x, _, _ = run(tmp_path, "decode", p); v = np.round(x[:, 0]*32768).astype(int)
