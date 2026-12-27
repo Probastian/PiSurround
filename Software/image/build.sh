@@ -42,7 +42,7 @@ if [ ! -d "$SYS" ]; then
   [ -e "$W/sysroot/lib" ] || ln -s usr/lib "$W/sysroot/lib"; mv "$W/sysroot" "$SYS"
 fi
 if [ ! -d "$CACHE/fw" ]; then
-  say "Kernel and firmware from Raspberry Pi"; git clone -q --depth 1 --branch $FW_TAG --filter=blob:none --sparse https://github.com/raspberrypi/firmware "$W/fw"
+  say "Kernel and firmware from Raspberry Pi"; git -c advice.detachedHead=false clone -q --depth 1 --branch $FW_TAG --filter=blob:none --sparse https://github.com/raspberrypi/firmware "$W/fw"
   git -C "$W/fw" sparse-checkout set --no-cone /boot "/modules/$KVER"; mv "$W/fw" "$CACHE/fw"
 fi
 if [ ! -d "$CACHE/radio" ]; then
@@ -53,14 +53,14 @@ if [ ! -d "$CACHE/radio" ]; then
   get bluez-firmware $BT_REV /debian/firmware/ /debian/copyright; mv "$T" "$CACHE/radio"
 fi
 if [ ! -d "$CACHE/av" ]; then
-  say "FFmpeg: only the Dolby Digital and DTS decoders"; [ -d "$CACHE/ffmpeg" ] || git clone -q --depth 1 --branch $FFMPEG_TAG https://github.com/FFmpeg/FFmpeg "$CACHE/ffmpeg" 2>/dev/null
+  say "FFmpeg: only the Dolby Digital and DTS decoders"; [ -d "$CACHE/ffmpeg" ] || git -c advice.detachedHead=false clone -q --depth 1 --branch $FFMPEG_TAG https://github.com/FFmpeg/FFmpeg "$CACHE/ffmpeg" 2>/dev/null
   mkdir "$W/avb"; (cd "$W/avb"; "$CACHE/ffmpeg/configure" --prefix="$W/av" --enable-cross-compile --cross-prefix=aarch64-linux-gnu- --arch=aarch64 --cpu=cortex-a53 --target-os=linux --disable-everything --disable-autodetect \
     --disable-programs --disable-doc --disable-avdevice --disable-avformat --disable-swscale --disable-avfilter --disable-swresample --disable-network --disable-debug --enable-decoder=ac3,eac3,dca --enable-static --disable-shared --enable-pic
     make -j"$(nproc)"; make install) >"$CACHE/ffmpeg.log" 2>&1; mv "$W/av" "$CACHE/av"
 fi
 if [ ! -e "$CACHE/librespot-$LIBRESPOT_TAG" ]; then
   say "librespot (Spotify Connect) from source"; need rustc-1.89 cargo-1.89 clang cmake >/dev/null; B=$CACHE/librespot
-  [ -d "$B" ] || git clone -q --depth 1 --branch $LIBRESPOT_TAG https://github.com/librespot-org/librespot "$B" 2>/dev/null; [ "$(git -C "$B" rev-parse HEAD)" = $LIBRESPOT_REV ]
+  [ -d "$B" ] || git -c advice.detachedHead=false clone -q --depth 1 --branch $LIBRESPOT_TAG https://github.com/librespot-org/librespot "$B" 2>/dev/null; [ "$(git -C "$B" rev-parse HEAD)" = $LIBRESPOT_REV ]
   L=/usr/lib/rust-1.89/lib/rustlib/aarch64-unknown-linux-gnu
   if [ ! -e $L ]; then [ -d "$CACHE/rust" ] || mmdebstrap --quiet --arch=arm64 --variant=extract --include=libstd-rust-1.89-dev "$SUITE" "$CACHE/rust" "${REPO[@]}" 2>/dev/null; ln -sfn "$CACHE/rust$L" $L; fi
   printf '#!/bin/sh\nexec aarch64-linux-gnu-gcc --sysroot=%s "$@"\n' "$SYS" > "$CACHE/ccarm"; chmod +x "$CACHE/ccarm"

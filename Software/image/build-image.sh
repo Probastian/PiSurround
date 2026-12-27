@@ -12,14 +12,14 @@ args=(); for a in "$@"; do case $a in
   --clean) docker volume rm "$VOL"; docker image rm pisurround-image-builder; exit;;
   *) sed -n '2,7s/^# \{0,1\}//p' "$0"; exit 2;; esac; done
 
-command -v docker >/dev/null || { echo "Docker is missing. For example: brew install colima docker"; exit 1; }
+command -v docker >/dev/null || { echo "Docker is missing. Install Docker Desktop, or: brew install colima docker"; exit 1; }
 if ! docker info >/dev/null 2>&1; then
-  echo "Docker isn't running. With Colima: colima start --cpu 6 --memory 8"; exit 1
+  echo "Docker isn't running. Start Docker Desktop, or with Colima: colima start --cpu 6 --memory 8"; exit 1
 fi
 mem=$(( $(docker info --format '{{.MemTotal}}') / 1048576 )); cpu=$(docker info --format '{{.NCPU}}'); arch=$(docker info --format '{{.Architecture}}')
 echo "Docker: $arch, $cpu cores, $mem MB memory"
 if [ "$mem" -lt $MIN ] && [ -z "${FORCE:-}" ]; then
-  echo "Not enough memory to build librespot. With Colima: colima stop && colima start --cpu 6 --memory 8"
+  echo "Not enough memory to build librespot. Docker Desktop: Settings > Resources, at least 6 GB. Colima: colima stop && colima start --cpu 6 --memory 8"
   echo "That also restarts your other containers. To build anyway: FORCE=1 $0"; exit 1
 fi
 case $arch in aarch64|arm64) p=linux/arm64;; *) p=linux/amd64;; esac

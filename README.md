@@ -44,7 +44,7 @@ Prefer a normal Raspberry Pi OS? [`Software/install.sh`](Software/README.md#inst
 
 ## Status
 
-Early and honest: the software is tested on a PC with real Dolby and DTS streams, and the image boots in the Raspberry Pi 3 emulator.
+Early days: the software is tested on a PC with real Dolby and DTS streams, and the image boots in the Raspberry Pi 3 emulator.
 **Nothing has run on real hardware yet**, and the case hasn't been printed. Reports are welcome.
 
 ## Safety

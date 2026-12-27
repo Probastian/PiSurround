@@ -1,14 +1,8 @@
-# Gehäuse
+# Cases
 
-- **`Nordisch/`**: aktuelles Gehäuse für das 2,23"-Display (128x32).
-- **`Klassisch/`**: älteres Gehäuse für das 3,12"-Display (256x64).
+- **`Nordic/`**: the current case, for the 2.23" display (128x32). A redesign is on its way, the files here still show the previous version with German labels.
+- **`Classic/`**: the older case, for the 3.12" display (256x64).
 
-![Nordisches Gehäuse](Nordisch/Bilder/Gehaeuse.png)
-
-Kabelwege: [`Kabelwege.png`](Nordisch/Bilder/Kabelwege.png). Alle Anzeigen: [`Displayansichten.png`](Nordisch/Bilder/Displayansichten.png).
-
-In `Druckdateien` liegen die 3MFs, in `Quelldaten` die Konstruktion aus dem 3D-Builds-Artifact.
-
-**Vor dem Drucken:** Display und Soundkarte nachmessen, einige Maße sind aus Fotos abgeleitet oder angenommen.
-Zuerst nur die beiden Dateien mit `Zuerst` im Namen drucken und anhalten.
-Vor dem Dauerbetrieb sollte jemand mit Sachkenntnis das Gehäuse prüfen, vor allem Wärme und Verkabelung.
+**Before you print:** measure your display and sound card. Some dimensions were taken from photos or assumed.
+Print the two test parts first and hold them against the real boards.
+Before you leave the device running unattended, have someone with experience check the build, above all heat and wiring.
