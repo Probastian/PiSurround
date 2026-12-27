@@ -15,7 +15,7 @@ Dazu AirPlay, Bluetooth, Spotify Connect, Weboberfläche, Home Assistant, OLED-D
 ## Stand
 
 Die Software ist am PC getestet. **Auf echter Hardware ist noch nichts gelaufen**, auch das Gehäuse ist noch nicht gedruckt.
-Fertige Images liegen nicht im Repo, dafür sind sie zu groß.
+Fertige Images liegen nicht im Repo. [`Software/image/bauen.sh`](Software/image/bauen.sh) baut eins, auch auf dem Mac.
 
 ## Sicherheit
 

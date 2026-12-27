@@ -27,6 +27,23 @@ Titelanzeige, Display, Drehknöpfe und IR. Die Home-Assistant-Integration lief g
 
 Preise ausser der Karte sind geschätzt. Pi, Netzteil und SD-Karte sind nicht eingerechnet.
 
+## Image selbst erstellen
+
+Statt Raspberry Pi OS und Installer (Schritte 2 und 3 unten) geht auch ein eigenes, schlankes Image mit Einrichtungs-Assistent.
+Der Bau läuft in einem Container, auf einem Mac mit Apple-Chip ohne Emulation:
+
+```
+colima start --cpu 6 --memory 8        # oder Docker Desktop
+Software/image/bauen.sh                # Ergebnis: build/PiSurround.img.xz
+```
+
+1. Mit dem Raspberry Pi Imager als eigenes Image auf die Karte schreiben. Die Frage nach Anpassungen mit **Nein** beantworten.
+2. Einschalten. Das Display zeigt WLAN-Name (`PiSurround-` und vier Zeichen, bei jedem Gerät andere) und Passwort (`pisurround`).
+3. Verbinden. Der Assistent geht von selbst auf, sonst `http://10.51.0.1` öffnen: erst WLAN, Name und Zeitzone, dann Audio.
+
+SSH ist aus, bis eine Datei `authorized_keys` mit deinem öffentlichen Schlüssel auf der Boot-Partition liegt. Ein Standardpasswort fürs System gibt es nicht.
+Im Emulator (Pi 3) startet das System bis zum Einrichtungsmodus. **Auf einem echten Pi ist das Image noch nicht gelaufen.**
+
 ## Reihenfolge
 
 1. **Pi bestimmen.** `cat /proc/device-tree/model`. 3B, 3B+ und 4B passen.

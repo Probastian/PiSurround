@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Baut das fertige SD-Karten-Image für Raspberry Pi 3B, 3B+ und 4B (64 Bit). Auf Ubuntu 24.04 als root:
+# Auf dem Mac oder ohne Ubuntu: image/bauen.sh, das startet dieses Skript in einem Container.
 #   image/build.sh [--release] [--fresh] [ZIEL.img.xz]
 # Pakete, Kernel und Fremdprogramme bleiben im Zwischenspeicher ($CACHE), ab dem zweiten Mal dauert es nur noch kurz.
 # --release packt langsamer, dafür kleiner. --fresh holt die Ubuntu-Pakete neu (Sicherheitsupdates).
@@ -7,7 +8,7 @@ set -euo pipefail
 S=$(cd "$(dirname "$0")/.." && pwd); I=$S/image; CACHE=${CACHE:-/var/cache/pisurround-image}; XZ=-1; OUT=; FRESH=0
 for a in "$@"; do case $a in --release) XZ=-9e;; --fresh) FRESH=1;; -*) echo "Unbekannt: $a"; exit 2;; *) OUT=$(realpath -m "$a");; esac; done
 OUT=${OUT:-$PWD/PiSurround.img.xz}; [ "$(id -u)" = 0 ] || { echo "Bitte als root"; exit 1; }
-mkdir -p "$CACHE"; W=$(mktemp -d -p "$CACHE" bau.XXXX); trap 'rm -rf "${W:?}"' EXIT; say() { printf '%4ds  %s\n' $SECONDS "$*"; }
+mkdir -p "$CACHE"; W=$(mktemp -d -p "$CACHE" bau.XXXX); trap 'c=$?; rm -rf "${W:?}"; [ $c = 0 ] || { echo "Abgebrochen (Fehler $c)."; for l in "$CACHE"/*.log; do [ -e "$l" ] && [ "$l" -nt "$CACHE/.start" ] && { echo "--- $l"; tail -n 15 "$l"; }; done; }; exit $c' EXIT; touch "$CACHE/.start"; say() { printf '%4ds  %s\n' $SECONDS "$*"; }
 
 # Feste Stände. Nur amtliche Quellen: Raspberry Pi (GitHub), Ubuntu, FFmpeg, librespot
 MIRROR=http://ports.ubuntu.com/ubuntu-ports; SUITE=noble
@@ -17,8 +18,10 @@ FFMPEG_TAG=n7.1.1; LIBRESPOT_TAG=v0.8.0; LIBRESPOT_REV=d36f9f1907e8cc9d68a93f8eb
 PKG=systemd,systemd-sysv,udev,dbus,systemd-timesyncd,wpasupplicant,iw,avahi-daemon,shairport-sync,bluez,bluez-tools,bluez-alsa-utils,libasound2-plugin-bluez,alsa-utils,kmod,e2fsprogs,mount,python3-aiohttp,python3-evdev,python3-paho-mqtt,python3-pil,python3-luma.oled,python3-spidev,python3-rpi-lgpio,dropbear-bin,tzdata,libsamplerate0,fonts-dejavu-core
 
 need() { local m=(); for p in "$@"; do dpkg -s "$p" >/dev/null 2>&1 || m+=("$p"); done; [ ${#m[@]} = 0 ] || { apt-get update -q; apt-get install -y -q "${m[@]}"; }; }
-need mmdebstrap qemu-user-static binfmt-support gcc-aarch64-linux-gnu make pkg-config git dosfstools mtools e2fsprogs fdisk xz-utils kmod >/dev/null
-if [ ! -e /proc/sys/fs/binfmt_misc/qemu-aarch64 ]; then
+need mmdebstrap gcc-aarch64-linux-gnu make pkg-config git dosfstools mtools e2fsprogs fdisk xz-utils kmod python3 ca-certificates systemd >/dev/null
+# Auf ARM64 (Apple-Chip, Pi) laufen die Pi-Programme direkt, sonst über qemu
+if [ "$(uname -m)" = aarch64 ]; then NATIVE=1; HOW="läuft ohne Emulation"; else NATIVE=0; HOW="dauert, läuft unter Emulation"; need qemu-user-static binfmt-support >/dev/null; fi
+if [ $NATIVE = 0 ] && [ ! -e /proc/sys/fs/binfmt_misc/qemu-aarch64 ]; then
   [ -e /proc/sys/fs/binfmt_misc/register ] || mount -t binfmt_misc binfmt_misc /proc/sys/fs/binfmt_misc
   cat /usr/lib/binfmt.d/qemu-aarch64.conf > /proc/sys/fs/binfmt_misc/register
 fi
@@ -27,7 +30,7 @@ REPO=("deb $MIRROR $SUITE main universe" "deb $MIRROR $SUITE-updates main univer
 # --- 1. Zwischenspeicher füllen -------------------------------------------------
 BASE=$CACHE/base-$(echo "$PKG" | sha256sum | cut -c1-8).tar
 if [ ! -e "$BASE" ] || [ $FRESH = 1 ]; then
-  say "Ubuntu-Pakete laden und einrichten (dauert, läuft unter Emulation)"
+  say "Ubuntu-Pakete laden und einrichten ($HOW)"
   mmdebstrap --quiet --arch=arm64 --variant=essential --dpkgopt='path-exclude=/usr/share/doc/*' --dpkgopt='path-include=/usr/share/doc/*/copyright' \
     --dpkgopt='path-exclude=/usr/share/man/*' --dpkgopt='path-exclude=/usr/share/locale/*' --dpkgopt='path-exclude=/usr/share/info/*' --include="$PKG" "$SUITE" "$W/base.tar" "${REPO[@]}"
   mv "$W/base.tar" "$BASE"
@@ -57,8 +60,8 @@ fi
 if [ ! -e "$CACHE/librespot-$LIBRESPOT_TAG" ]; then
   say "librespot (Spotify Connect) aus dem Quelltext"; need rustc-1.89 cargo-1.89 clang cmake >/dev/null; B=$CACHE/librespot
   [ -d "$B" ] || git clone -q --depth 1 --branch $LIBRESPOT_TAG https://github.com/librespot-org/librespot "$B" 2>/dev/null; [ "$(git -C "$B" rev-parse HEAD)" = $LIBRESPOT_REV ]
-  [ -d "$CACHE/rust" ] || mmdebstrap --quiet --arch=arm64 --variant=extract --include=libstd-rust-1.89-dev "$SUITE" "$CACHE/rust" "${REPO[@]}" 2>/dev/null
-  L=/usr/lib/rust-1.89/lib/rustlib/aarch64-unknown-linux-gnu; [ -e $L ] || ln -sfn "$CACHE/rust$L" $L
+  L=/usr/lib/rust-1.89/lib/rustlib/aarch64-unknown-linux-gnu
+  if [ ! -e $L ]; then [ -d "$CACHE/rust" ] || mmdebstrap --quiet --arch=arm64 --variant=extract --include=libstd-rust-1.89-dev "$SUITE" "$CACHE/rust" "${REPO[@]}" 2>/dev/null; ln -sfn "$CACHE/rust$L" $L; fi
   printf '#!/bin/sh\nexec aarch64-linux-gnu-gcc --sysroot=%s "$@"\n' "$SYS" > "$CACHE/ccarm"; chmod +x "$CACHE/ccarm"
   (export PATH=/usr/lib/rust-1.89/bin:$PATH CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=$CACHE/ccarm CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc PKG_CONFIG_ALLOW_CROSS=1 PKG_CONFIG_SYSROOT_DIR=$SYS \
      PKG_CONFIG_LIBDIR=$SYS/usr/lib/aarch64-linux-gnu/pkgconfig:$SYS/usr/share/pkgconfig CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_STRIP=true CARGO_PROFILE_RELEASE_PANIC=abort
