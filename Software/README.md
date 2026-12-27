@@ -30,7 +30,7 @@ Parts and wiring are in the [parts list](../BOM).
    The slim image has no test program, there the wizard's "Sound from the TV" step has to show "Dolby Digital".
 4. **Start quietly.** Subwoofer to minimum, then open the web interface and check every test tone.
    The wizard fixes swapped channels, no replugging needed.
-5. **Enter your room:** drag the speakers and your seat.
+5. **Enter your room:** drag the speakers and your seat or type the distances. Optionally [measure it with the phone](docs/calibration.md).
 6. **Open the card, print the two test parts first** and only then the rest, see [`CAD`](../CAD).
 
 ### Connections
@@ -101,7 +101,7 @@ in the TV come on top. If nothing crackles, you can go faster with `-p 64`. If i
 ## Web interface
 
 `http://<name>.local:8080`, made for the phone. The home page has source, sound profile and, fixed at the bottom, the volume.
-Everything else is under "Settings": room, speakers, sound profiles, sources, equalizer, remote control, display, Home Assistant, device and network.
+Everything else is under "Settings": room, measuring, speakers, sound profiles, sources, equalizer, remote control, display, Home Assistant, device and network.
 
 **No password:** anyone on your Wi-Fi can use and change the device, also through the API. The check for other websites only protects
 the browser. Never forward its port on the router, and keep guests on the guest Wi-Fi.
@@ -116,7 +116,7 @@ the browser. Never forward its port on the router, and keep guests on the guest 
 | Loudness | raises bass and a little treble the quieter you listen |
 | Equalizer | 8 bands per speaker, also "everything below" and "everything above", compare without changes |
 | Subwoofer | crossover, effects level, subsonic filter, polarity |
-| Room | distances and levels from the sketch |
+| Room | distances and levels from the sketch, or [measured with the phone](docs/calibration.md) |
 | Sources | level per source, delay TV sound by up to 200 ms |
 
 Apart from the TV delay you set yourself, none of it adds latency.
@@ -176,7 +176,7 @@ unless the seller explicitly says otherwise.
 ## Development
 
 ```
-make -C engine && python3 -m pytest tests                 # engine and control: ffmpeg, pytest, aiohttp
+make -C engine && python3 -m pytest tests                 # engine and control: ffmpeg, pytest, aiohttp, numpy, openssl
 python3 tests/gallery.py display.png en                   # every screen of the small display as a picture
 python3 tests_ui/check_ui.py screenshots                  # web interface in every language: playwright with Chromium
 python3 -m pytest -c /dev/null --rootdir=tests_ha -o asyncio_mode=auto tests_ha

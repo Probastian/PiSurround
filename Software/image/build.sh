@@ -16,7 +16,7 @@ MIRROR=http://ports.ubuntu.com/ubuntu-ports; SUITE=noble
 FW_TAG=1.20260915; KVER=6.18.50-v8+
 WIFI_REV=323b1ec66b69c7b8f0f5cfa47e282d085b2e129e; BT_REV=924fde7d1f0613d796e4512ac44ac33e4b91c4e3
 FFMPEG_TAG=n7.1.1; LIBRESPOT_TAG=v0.8.0; LIBRESPOT_REV=d36f9f1907e8cc9d68a93f8ebc6b627b1bf7267d
-PKG=systemd,systemd-sysv,udev,dbus,systemd-timesyncd,wpasupplicant,iw,avahi-daemon,shairport-sync,bluez,bluez-tools,bluez-alsa-utils,libasound2-plugin-bluez,alsa-utils,kmod,e2fsprogs,mount,python3-aiohttp,python3-evdev,python3-paho-mqtt,python3-pil,python3-luma.oled,python3-spidev,python3-rpi-lgpio,dropbear-bin,tzdata,libsamplerate0,fonts-dejavu-core
+PKG=systemd,systemd-sysv,udev,dbus,systemd-timesyncd,wpasupplicant,iw,avahi-daemon,shairport-sync,bluez,bluez-tools,bluez-alsa-utils,libasound2-plugin-bluez,alsa-utils,kmod,e2fsprogs,mount,python3-aiohttp,python3-evdev,python3-paho-mqtt,python3-pil,python3-luma.oled,python3-spidev,python3-rpi-lgpio,dropbear-bin,tzdata,libsamplerate0,fonts-dejavu-core,openssl
 
 need() { local m=(); for p in "$@"; do dpkg -s "$p" >/dev/null 2>&1 || m+=("$p"); done; [ ${#m[@]} = 0 ] || { apt-get update -q; apt-get install -y -q "${m[@]}"; }; }
 need mmdebstrap gcc libc6-dev gcc-aarch64-linux-gnu make pkg-config git dosfstools mtools e2fsprogs fdisk xz-utils kmod python3 ca-certificates systemd >/dev/null
@@ -93,6 +93,7 @@ P
 say "Compiling the engine for the Pi"
 aarch64-linux-gnu-gcc --sysroot="$SYS" -mcpu=cortex-a53 -O3 -ffast-math -fno-finite-math-only -std=gnu11 -Wall -Wextra -Wno-misleading-indentation -I"$CACHE/av/include" -s \
   -o "$R/usr/local/bin/pisurroundd" "$S"/engine/{main,iec61937,asrc,dsp}.c -L"$CACHE/av/lib" -lavcodec -lavutil -lasound -lm -lpthread
+aarch64-linux-gnu-gcc --sysroot="$SYS" -mcpu=cortex-a53 -O3 -ffast-math -fno-finite-math-only -std=gnu11 -s -o "$R/usr/local/bin/pisurround-analyze" "$S/engine/analyze.c" -lm
 install -m755 "$CACHE/librespot-$LIBRESPOT_TAG" "$R/usr/local/bin/librespot"
 install -m755 "$S"/tools/pisurround-{cardtest,ir,mixer,pair,spotify-event} "$R/usr/local/bin/"
 cp -r --no-preserve=mode "$I/root/." "$R/"; install -D -m755 "$I/pisurround-net" "$R/usr/local/lib/pisurround/net"; chmod 755 "$R"/usr/local/lib/pisurround/{data,ssh}

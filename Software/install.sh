@@ -12,7 +12,7 @@ bak() { [ -e "$1" ] && [ ! -e "$1.before-pisurround" ] && cp -a "$1" "$1.before-
 
 apt-get update
 apt-get install -y build-essential pkg-config libasound2-dev libavcodec-dev libavutil-dev alsa-utils libasound2-plugins \
-  python3-aiohttp python3-paho-mqtt python3-evdev ir-keytable avahi-daemon
+  python3-aiohttp python3-paho-mqtt python3-evdev ir-keytable avahi-daemon openssl
 make -C engine clean all; make -C engine install
 install -m755 engine/pisurround-offline tools/pisurround-* /usr/local/bin/
 id pisurround >/dev/null 2>&1 || useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin pisurround
