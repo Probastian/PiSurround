@@ -74,7 +74,7 @@ class Device:
     def boot(self):
         d = slot.default(self.d/"p1"); assert d in (2, 3), "the card doesn't start any more"
         n = 5 - d if self.tryboot else d; self.tryboot = False; self.slot = "A" if n == 2 else "B"; v = self.installed[self.slot]; assert v, "starts into an empty slot"
-        self.mp.setattr(slot, "disk", lambda: str(self.d/"p")); self.mp.setattr(slot, "running", lambda *a: slot.SLOTS["5" if self.slot == "A" else "7"]); self.mp.setattr(slot, "RUN", self.d/"run")
+        self.mp.setattr(slot, "disk", lambda: str(self.d/"p")); self.mp.setattr(slot, "running", lambda *a: slot.SLOTS["5" if self.slot == "A" else "7"]); self.mp.setattr(slot, "RUN", self.d/"run"); os.getuid() == 0 or self.mp.setattr(slot.os, "chown", lambda *a: None)       # only root can give files away
         (self.d/"etc/pisurround-release").write_text(json.dumps({"version": v, "fingerprint": hashlib.sha256(v.encode()).hexdigest(), "repo": "o/r"})); (self.d/"run/try").unlink(missing_ok=True); self.service()
     def service(self): slot.open_slot(os.getuid(), os.getgid()); self.m = script("update"); self.u = self.m.Updater(self.web, lambda: self.now)
     def ask(self, op, **a): return asyncio.run(getattr(self.u, "op_" + op)(a))
