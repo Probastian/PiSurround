@@ -2,7 +2,7 @@
 
 An update replaces the whole system: kernel, Ubuntu packages, engine, control service. **It is switched off by default.** While it is off, the device neither looks for updates nor accepts any.
 
-This only concerns the ready-made image. With `install.sh` on Raspberry Pi OS there is no second updater: get the new version and run `install.sh` again. Cards from before 1.6.0 have a different layout and must be written once more.
+This only concerns the ready-made image. With `install.sh` on Raspberry Pi OS there is no second updater: get the new version and run `install.sh` again. Cards from before 2.0.0 have a different layout and must be written once more.
 
 ## Using it
 
