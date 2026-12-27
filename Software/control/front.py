@@ -41,9 +41,13 @@ class Menu:
         elif not h and self.view == "hotspot": self.sleep()
         if new.get("busy") and not old.get("busy"): self.stack = []; self.note = (t("note.connecting"), new["busy"]); self.wake("note", 40)
         elif new.get("mode") == "station" and new.get("ip") and old.get("busy"): self.stack = []; self.note = ("pisurround.local", f"{new['ssid']}  ·  {new['ip']}"); self.wake("note", 120)
+    def ask(self, title, text, seconds):
+        """A question from the web interface that only somebody at the device can answer: press = yes, everything else = no."""
+        self.stack = []; self.pick_at = None; self.note = (title, text); self.wake("confirm", seconds)
     async def tick(self):
         """Call regularly: applies the source choice and turns the display off."""
         now = self.clock()
+        if self.view != "confirm" and self.c.update.question: await self.c.update.answer(False)
         if self.pick_at and now >= self.pick_at: await self.take_source()
         if self.view != "off" and now >= self.until:
             if self.view == "test": await self.c.testtone("off")
@@ -51,14 +55,15 @@ class Menu:
     def changed(self):
         """After every change, wherever it came from. Briefly shows volume, source and profile."""
         c = self.c.cfg; now = (round(c["volume"]), c["mute"], c["source"], c["profile"], self.c.now.current()); old, self.seen = self.seen, now
-        if old is None or old == now or self.view in ("menu", "edit", "test", "source", "note", "hotspot"): return
+        if old is None or old == now or self.view in ("menu", "edit", "test", "source", "note", "hotspot", "confirm"): return
         if now[:2] != old[:2]: self.wake("volume", min(3, self.cfg()["timeout"]))
         elif self.cfg()["on_change"] and now[2:4] + (now[4] or old[4],) != old[2:]: self.wake("home", min(6, self.cfg()["timeout"]))
 
     # --- Menu knob -------------------------------------------------------
     async def turn(self, n):
         v = self.view
-        if v in ("off", "home", "volume", "note", "source", "hotspot"):       # turning right away = pick a source
+        if v == "confirm": self.sleep(); await self.c.update.answer(False)
+        elif v in ("off", "home", "volume", "note", "source", "hotspot"):       # turning right away = pick a source
             k = list(SRC)
             if v != "source": self.pick = k.index(self.c.cfg["source"])
             self.pick = (self.pick + n) % len(k); self.pick_at = self.clock() + SETTLE; self.wake("source")
@@ -69,7 +74,9 @@ class Menu:
             m = self.stack[-1]; m["i"] = (m["i"] + n) % len(SPK); self.wake("test", 8); await self.c.testtone(SPK[m["i"]])
     async def press(self):
         v = self.view
-        if v == "source": await self.take_source()
+        if v == "confirm":
+            if await self.c.update.answer(True) is not False and self.view == "confirm": self.note = (t("update.confirmed"), ""); self.wake("note", 4)
+        elif v == "source": await self.take_source()
         elif v in ("off", "volume", "note", "hotspot"): self.wake("home")
         elif v == "home": self.enter(t("menu.title"), self.root())
         elif v == "edit": self.wake("menu")
@@ -149,10 +156,29 @@ class Menu:
                 Item("menu.on_change", lambda: t("menu.on_change_yes" if self.cfg()["on_change"] else "menu.on_change_no"), do=onchange)]),
             Item("menu.language", lambda: names()[c.cfg["language"]], open=choices(lambda: names().items(), lambda: c.cfg["language"], speak)),
             *([Item("menu.network", open=wifi)] if c.net.state else []),
+            *([Item("menu.update", self.update_state, open=self.updates)] if c.update.state and c.update.state["available"] else []),
             Item("menu.info", open=self.info),
             Item("menu.poweroff", open=lambda: [Item("menu.no", do=back), Item("menu.poweroff_yes", do=off)]),
             *([Item("menu.reset", open=lambda: [Item("menu.no", do=back), Item("menu.reset_yes", do=wipe)])] if c.net.state else []),
             Item("menu.close", do=close)]
+    def update_state(self):
+        s = self.c.update.state or {}; o = s.get("offer")
+        return f"{s['percent']} %" if s.get("phase") == "installing" else t("update.phase.restarting") if s.get("phase") in ("ready", "restarting") else o["version"] if o else ""
+    def updates(self):
+        """Whoever stands here doesn't have to confirm anything."""
+        u = self.c.update; s = u.state or {}; o = s.get("offer")
+        def do(op, **a):
+            async def f():
+                try: await u.request(op, timeout=120, **a); self.stack.pop(); self.enter(t("menu.update"), self.updates())
+                except ValueError as e: self.stack = []; self.note = (t("note.not_now"), e.text() if isinstance(e, Err) else str(e)); self.wake("note", 12)
+            return f
+        async def install(): u.later(u.install(o["version"])); self.stack = []; self.note = (t("update.installing"), t("update.installing_text")); self.wake("note", 12)
+        async def back(): self.stack.pop(); self.wake("menu")
+        return [Item("menu.version", lambda: u.public()["version"].split("+")[0]),
+                Item("menu.update_on", lambda: t("menu.on" if s.get("enabled") else "menu.off"), do=do("set", enabled=not s.get("enabled"))),
+                *([Item("menu.update_auto", lambda: t("menu.on" if s.get("auto") else "menu.off"), do=do("set", auto=not s.get("auto"))),
+                   Item("menu.update_check", do=do("check"))] if s.get("enabled") else []),
+                *([Item("menu.update_install", lambda: o["version"], open=lambda: [Item("menu.no", do=back), Item("menu.update_yes", do=install)])] if o else [])]
     def info(self):
         s = self.c.status
         def temp():
@@ -178,7 +204,7 @@ class Menu:
         c, s = self.c.cfg, self.c.status; v = self.view
         if v == "off": return ("off",)
         if v == "volume": return ("volume", round(c["volume"]), c["mute"])
-        if v == "note": return ("note", *self.note)
+        if v in ("note", "confirm"): return ("note", *self.note)
         if v == "hotspot":
             h = (self.c.net.state or {}).get("hotspot")
             return ("hotspot", h["ssid"], h["password"], h["address"]) if h else ("note", t("note.hotspot_none"), "")

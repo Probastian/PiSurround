@@ -43,6 +43,11 @@ Parts and wiring are in the [parts list](../BOM).
 
 HEADPHONES, LINE-IN and BACK stay empty.
 
+
+## Updates and releases
+
+The ready-made image can update itself, by hand or automatically. This is off by default, every update is signed, and a system that doesn't start properly is undone by itself: [docs/updates.md](docs/updates.md). How versions and releases come about: [docs/releases.md](docs/releases.md).
+
 ## Build the image
 
 A slim system of its own with a setup wizard. The build runs in a container, on a Mac with Apple silicon without emulation:

@@ -8,8 +8,9 @@ from i18n import Err, builtin
 from front import Front
 from netclient import Net, WEB, own_host
 from nowplaying import NowPlaying
+from updates import Updates
+from version import VERSION, keep_config
 
-VERSION = "1.5.0"
 SCHEMA = 2                               # version of the configuration file, see upgrade()
 CONFIG = Path(os.environ.get("PISURROUND_CONFIG", "/var/lib/pisurround/config.json"))
 SOCKET = os.environ.get("PISURROUND_SOCKET", "/run/pisurround/engine.sock")
@@ -135,7 +136,7 @@ class Control:
         self.quiet = {}; self.last_key = None; self.applied_mqtt = None
         self.status, self.clients, self.online, self.mqtt, self.learn, self._save = {}, set(), False, None, None, None
         self.test = None; self.test_task = None; self.compare = False; self.compare_task = None; self.sent = []; self.sent_to = None; self.push_lock = asyncio.Lock()
-        self.now = NowPlaying(self); self.front = Front(self); self.net = Net(self)
+        self.now = NowPlaying(self); self.front = Front(self); self.net = Net(self); self.update = Updates(self); other = keep_config(self.path)
         if self.path.exists():
             # Whoever already has a configuration isn't sent through the wizard again
             try: self.cfg.update({"setup": {"done": True, "step": "done"}, **upgrade(json.loads(self.path.read_text()))})
@@ -149,7 +150,7 @@ class Control:
         if self.cfg["language"] not in i18n.CODES: self.cfg["language"] = i18n.DEFAULT
         i18n.use(self.cfg["language"])
         # fixed id by which Home Assistant recognises the device
-        self.new_id = "id" not in self.cfg; self.cfg.setdefault("id", uuid.uuid4().hex)
+        self.new_id = "id" not in self.cfg or other; self.cfg.setdefault("id", uuid.uuid4().hex)
         self.cfg["volume"] = min(self.cfg["volume"], 40)      # never start loud
 
     def save(self):
@@ -195,7 +196,7 @@ class Control:
     def public(self):
         c = copy.deepcopy(self.cfg); c["mqtt"]["password"] = bool(c["mqtt"]["password"])
         return {"id": c.pop("id"), "version": VERSION, "languages": i18n.names(), "config": c, "alignment": alignment(c["room"]), "status": self.status, "online": self.online,
-                "learn": self.learn, "test": self.test, "track": self.now.current(), "compare": self.compare, "actions": ACTIONS, "net": self.net.public(),
+                "learn": self.learn, "test": self.test, "track": self.now.current(), "compare": self.compare, "actions": ACTIONS, "net": self.net.public(), "update": self.update.public(),
                 "homeassistant": {"integration": any(v == "homeassistant" for v in self.quiet.values()), "mqtt": bool(self.mqtt and self.mqtt.up)}}
     async def _send(self, group, msg):
         async def one(ws):
@@ -437,7 +438,7 @@ def make_app(ctl, background=True):
     async def guard(req, handler):
         if req.method == "GET" and (to := ctl.net.foreign(req.host)): return web.Response(status=302, headers={"Location": to, "Cache-Control": "no-store"})
         # Other websites must not be able to control the device through the browser
-        if req.method != "GET" and req.content_type != "application/json": raise web.HTTPUnsupportedMediaType()
+        if req.method != "GET" and req.content_type != ("application/octet-stream" if req.path == "/api/update/file" else "application/json"): raise web.HTTPUnsupportedMediaType()
         o = req.headers.get("Origin")
         if o and o.split("//")[-1] != req.host: raise web.HTTPForbidden()
         try: return await handler(req)
@@ -463,6 +464,13 @@ def make_app(ctl, background=True):
         d = await r.json(); op = d.pop("op", None); d.pop("id", None)
         if op not in WEB: raise Err("net.error.unknown_request")
         a = await ctl.net.request(op, **d); a.pop("id", None); return web.json_response(a)
+    async def update(r):
+        if not own_host(r.host): raise web.HTTPForbidden()
+        return web.json_response({"ok": True, **await ctl.update.web(await r.json())})
+    async def update_file(r):
+        if not own_host(r.host): raise web.HTTPForbidden()
+        await ctl.update.receive(r.headers.get("X-Ticket"), r.content_length, r.content.iter_chunked(1 << 17)); return web.json_response({"ok": True})
+    async def health(r): return web.json_response({"ok": True, "version": VERSION})
     async def ws(r):
         s = web.WebSocketResponse(heartbeat=20); await s.prepare(r); 
         who = r.query.get("client"); await s.send_json(ctl.public())
@@ -474,9 +482,9 @@ def make_app(ctl, background=True):
         if who: await ctl.broadcast()
         return s
     app.add_routes([web.get("/", index), web.get("/lang/{code}.json", lang), web.get("/api/state", state), web.post("/api/set", patch), web.post("/api/action", action),
-                    web.post("/api/test", test), web.post("/api/learn", learn), web.post("/api/compare", compare), web.post("/api/net", net), web.get("/ws", ws), web.get("/{rest:.*}", nothing)])
+                    web.post("/api/test", test), web.post("/api/learn", learn), web.post("/api/compare", compare), web.post("/api/net", net), web.post("/api/update", update), web.post("/api/update/file", update_file), web.get("/api/health", health), web.get("/ws", ws), web.get("/{rest:.*}", nothing)])
     async def start(app):
-        app[TASKS] = [asyncio.create_task(ctl.poll()), asyncio.create_task(ctl.inputs()), asyncio.create_task(ctl.front.run()), asyncio.create_task(ctl.now.run()), asyncio.create_task(ctl.net.run())]
+        app[TASKS] = [asyncio.create_task(ctl.poll()), asyncio.create_task(ctl.inputs()), asyncio.create_task(ctl.front.run()), asyncio.create_task(ctl.now.run()), asyncio.create_task(ctl.net.run()), asyncio.create_task(ctl.update.run()), asyncio.create_task(ctl.update.auto())]
         if ctl.new_id: ctl.save()
         ctl.restart_mqtt()
     async def stop(app):

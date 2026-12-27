@@ -17,6 +17,7 @@ make -C engine clean all; make -C engine install
 install -m755 engine/pisurround-offline tools/pisurround-* /usr/local/bin/
 id pisurround >/dev/null 2>&1 || useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin pisurround
 mkdir -p /opt/pisurround; cp -r control /opt/pisurround/; rm -rf /opt/pisurround/control/__pycache__
+python3 release/release.py dev > /opt/pisurround/control/version.txt 2>/dev/null || rm -f /opt/pisurround/control/version.txt
 
 CARD=Device
 for u in /proc/asound/card*/usbid; do [ -e "$u" ] && grep -q '^0d8c:0102' "$u" && CARD=$(cat "$(dirname "$u")/id"); done
