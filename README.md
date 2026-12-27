@@ -32,6 +32,16 @@ and feeds the six inputs of an active 5.1 subwoofer or amplifier. It started as 
 Raspberry Pi 3B, 3B+ or 4B, a USB sound card with the CM6206 chip (for example the LogiLink UA0099), a 2.23" OLED, two rotary encoders and an optical cable.
 The [parts list](BOM) has shops and prices.
 
+## Try it without a Raspberry Pi
+
+The demo runs the real web interface, setup wizard and display on your computer, with simulated Wi-Fi and no sound output. It needs Docker:
+
+```
+Software/demo/run.sh          # then open http://localhost:8086
+```
+
+In the wizard, pick the network `Home` with the password `secret123`.
+
 ## Quick start
 
 1. Get the parts and **test the sound card before you open it**, see [Getting started](Software/README.md#getting-started).
