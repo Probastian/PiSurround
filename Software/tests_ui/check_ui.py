@@ -4,10 +4,10 @@ import asyncio, json, os, re, subprocess, sys, tempfile, time, urllib.request
 from pathlib import Path
 from playwright.async_api import async_playwright
 R = Path(__file__).resolve().parent.parent; OUT = Path(sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp()); T = Path(tempfile.mkdtemp())
-env = {**os.environ, "PISURROUND_DRY": "1", "PISURROUND_CONFIG": str(T/"c.json"), "PISURROUND_SOCKET": str(T/"e.sock"), "PISURROUND_PORT": "8099", "PISURROUND_NET_SOCKET": str(T/"net.sock"), "PISURROUND_META_PORT": "5599", "PISURROUND_TLS_PORT": "8449", "PISURROUND_ANALYZE": str(R/"engine/pisurround-analyze")}
+env = {**os.environ, "PISURROUND_DRY": "1", "PISURROUND_CONFIG": str(T/"c.json"), "PISURROUND_SOCKET": str(T/"e.sock"), "PISURROUND_PORT": "8099", "PISURROUND_NET_SOCKET": str(T/"net.sock"), "PISURROUND_META_PORT": "5599", "PISURROUND_TLS_PORT": "8449", "PISURROUND_UPDATE_SOCKET": str(T/"update.sock"), "PISURROUND_ANALYZE": str(R/"engine/pisurround-analyze")}
 U = "http://localhost:8099"
 def S(): return json.load(urllib.request.urlopen(U+"/api/state"))
-VIEWS = ("settings", "room", "calibration", "speakers", "sound", "sources", "equalizer", "remote", "display", "homeassistant", "device", "network")
+VIEWS = ("settings", "room", "calibration", "speakers", "sound", "sources", "equalizer", "remote", "display", "homeassistant", "device", "network", "updates")
 SMALL = "[...document.querySelectorAll('button,a,summary')].filter(e=>e.offsetParent&&(e.offsetHeight<44||e.offsetWidth<44)).map(e=>e.textContent+e.offsetWidth+'x'+e.offsetHeight)"
 TX = {c: json.loads((R/f"control/lang/{c}.json").read_text()) for c in ("en", "de")}
 def post(u, d): urllib.request.urlopen(urllib.request.Request(U+u, json.dumps(d).encode(), {"Content-Type": "application/json"}))
@@ -84,6 +84,11 @@ async def run(b, name, lang, w, hh, dark, touch, er, wizard=True):
         await pg.screenshot(path=OUT/f"{name}-{k}.png", full_page=k != "settings")
         if k == "remote": await tap(f"[aria-label='{t('remote.cancel_for', action=t('action.volume_up'))}']")
         if k == "speakers": await tap(f"[aria-label='{t('speakers.stop_for', name=t('speaker.FL'))}']")
+        if k == "updates":
+            assert t("update.enable_text") in await pg.locator("#setup").inner_text() and not S()["update"]["enabled"]; await tap("text=" + t("update.enable")); await pg.wait_for_selector(f"button:text-is('{t('update.check')}')"); assert S()["update"]["enabled"]
+            await tap(f"button:text-is('{t('update.check')}')"); await pg.wait_for_selector("text=" + t("update.available", version="9.9.0")); await tap("summary"); await small("offer"); await pg.screenshot(path=OUT/f"{name}-updates-offer.png", full_page=True)
+            x = await pg.evaluate("()=>{const k=st;st={...st,update:{...st.update,confirm:{what:'auto',code:'482'}}};view.update();const r=document.querySelector('#setup .note').textContent;st=k;view.update();return r}"); assert x == t("update.confirm", code="482")
+            await tap("text=" + t("update.install", version="9.9.0")); await tap("dialog >> button.main"); await pg.wait_for_selector("text=" + t("update.done", version="9.9.0")); post("/api/update", {"op": "enable", "on": False}); await pg.wait_for_timeout(300); await small("updates off")
         if k == "device":                                       # switching the language keeps the view
             other = "de" if lang == "en" else "en"; await pg.locator("#setup select").select_option(other); await pg.wait_for_function("t=>document.querySelector('#setup h2').textContent===t", arg=TX[other]["device.title"]); assert await pg.locator("#prof button").first.inner_text() == TX[other]["profile.movie"]
             await pg.locator("#setup select").select_option(lang); await pg.wait_for_function("t=>document.querySelector('#setup h2').textContent===t", arg=t("device.title")); assert S()["config"]["language"] == lang
@@ -95,6 +100,6 @@ async def main():
         await run(b, "s320", "de", 320, 568, 1, True, er) if "--small" in sys.argv else None
         for a in (("s360", "de", 360, 740, 0, True), ("s390", "en", 390, 844, 1, True), ("s360en", "en", 360, 740, 0, True), ("tablet", "de", 820, 1180, 0, True), ("desktop", "en", 1280, 860, 0, False), ("desktop-de", "de", 1280, 860, 0, False)): await run(b, *a, er); print(a[0], "ok")
         er = [e for e in er if "400" not in e]; print("script errors:", er); assert not er; await b.close()
-ps = [subprocess.Popen(["python3", R/"tests_ui/fake_net.py", T]), subprocess.Popen([R/"engine/pisurroundd", "-i", "null", "-a", "null", "-s", "null", "-b", "null", "-o", "null", "-S", T/"e.sock"], env=env, stderr=subprocess.DEVNULL), subprocess.Popen(["python3", R/"control/pisurround_control.py"], env=env, stdout=subprocess.DEVNULL)]
+ps = [subprocess.Popen(["python3", R/"tests_ui/fake_net.py", T]), subprocess.Popen(["python3", R/"tests_ui/fake_update.py", T]), subprocess.Popen([R/"engine/pisurroundd", "-i", "null", "-a", "null", "-s", "null", "-b", "null", "-o", "null", "-S", T/"e.sock"], env=env, stderr=subprocess.DEVNULL), subprocess.Popen(["python3", R/"control/pisurround_control.py"], env=env, stdout=subprocess.DEVNULL)]
 try: time.sleep(2); asyncio.run(main()); print("All good, screenshots in", OUT)
 finally: [q.terminate() for q in ps]

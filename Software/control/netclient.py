@@ -8,26 +8,27 @@ WEB = ("scan", "wifi", "forget", "hotspot", "hotspot_password", "region", "finis
 OWN_NAMES = re.compile(r"[a-z0-9-]+(\.(local|lan|home|internal|fritz\.box|home\.arpa|localdomain))?", re.I)
 
 class Net:
+    prefix = "net.error."
     def __init__(self, ctl, path=SOCKET): self.c, self.path, self.state, self.w, self.wait, self.n = ctl, path, None, None, {}, 0
-    async def request(self, op, **args):
-        if not self.w: raise Err("net.error.unreachable")
+    async def request(self, op, timeout=20, **args):
+        if not self.w: raise Err(self.prefix + "unreachable")
         self.n += 1; k = self.n; f = self.wait[k] = asyncio.get_running_loop().create_future()
         try:
             self.w.write((json.dumps({**args, "op": op, "id": k}) + "\n").encode()); await self.w.drain()
-            a = await asyncio.wait_for(f, 20)
-        except (OSError, asyncio.TimeoutError): raise Err("net.error.timeout")
+            a = await asyncio.wait_for(f, timeout)
+        except (OSError, asyncio.TimeoutError): raise Err(self.prefix + "timeout")
         finally: self.wait.pop(k, None)
-        if not a.get("ok"): k = f"net.error.{a.get('error')}"; raise Err(k if k in table(DEFAULT) else "net.error.failed")
+        if not a.get("ok"): k = f"{self.prefix}{a.get('error')}"; raise Err(k if k in table(DEFAULT) else self.prefix + "failed")
         return a
     async def run(self):
         while True:
             try:
                 r, self.w = await asyncio.open_unix_connection(self.path, limit=262144)
-                self.w.write((json.dumps({"op": "name", "name": self.c.cfg["name"], "id": 0}) + "\n").encode())
+                self.hello()
                 while line := await r.readline():
                     m = json.loads(line)
                     if "state" in m:
-                        if m["state"] != self.state: old, self.state = self.state, m["state"]; self.c.front.menu.net_changed(old, self.state); await self.c.broadcast()
+                        if m["state"] != self.state: old, self.state = self.state, m["state"]; self.changed(old); await self.c.broadcast()
                     elif m.get("id") in self.wait and not self.wait[m["id"]].done(): self.wait[m["id"]].set_result(m)
             except (OSError, ValueError): pass
             finally:
@@ -36,6 +37,8 @@ class Net:
                 for f in self.wait.values():
                     if not f.done(): f.set_result({"ok": False})
             await asyncio.sleep(1 if self.state is None else .3)
+    def hello(self): self.w.write((json.dumps({"op": "name", "name": self.c.cfg["name"], "id": 0}) + "\n").encode())
+    def changed(self, old): self.c.front.menu.net_changed(old, self.state)
     def public(self):
         """For browser and Home Assistant: without the hotspot password."""
         if not self.state: return None

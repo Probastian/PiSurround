@@ -17,9 +17,9 @@ class Device:
     """Real engine (without a sound card) plus the real control service as separate processes."""
     def __init__(self, d, port): self.d, self.port, self.p = d, port, []
     def start(self):
-        env = {**os.environ, "PISURROUND_DRY": "1", "PISURROUND_CONFIG": str(self.d/"c.json"), "PISURROUND_SOCKET": str(self.d/"e.sock"), "PISURROUND_PORT": str(self.port), "PISURROUND_META_PORT": "0"}
+        env = {**os.environ, "PISURROUND_DRY": "1", "PISURROUND_CONFIG": str(self.d/"c.json"), "PISURROUND_SOCKET": str(self.d/"e.sock"), "PISURROUND_PORT": str(self.port), "PISURROUND_META_PORT": "0", "PISURROUND_UPDATE_SOCKET": str(self.d/"update.sock")}
         self.p = [subprocess.Popen([ROOT/"engine/pisurroundd", "-i", "null", "-a", "null", "-s", "null", "-b", "null", "-o", "null", "-S", self.d/"e.sock"], env=env, stderr=subprocess.DEVNULL),
-                  subprocess.Popen(["/usr/local/bin/python3", ROOT/"control/pisurround_control.py"], env=env, stdout=subprocess.DEVNULL)]
+                  subprocess.Popen(["/usr/local/bin/python3", ROOT/"control/pisurround_control.py"], env=env, stdout=subprocess.DEVNULL), *self.more(env)]
         import urllib.request, json
         for _ in range(100):
             try:
@@ -27,6 +27,7 @@ class Device:
             except OSError: pass
             time.sleep(.1)
         raise RuntimeError("device doesn't start")
+    def more(self, env): return []
     def stop(self):
         for p in self.p: p.terminate()
         for p in self.p: p.wait(10)
@@ -37,3 +38,14 @@ def device(tmp_path):
     import socket
     s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
     d = Device(tmp_path, port); d.start(); yield d; d.stop()
+
+@pytest.fixture
+def image(tmp_path):
+    """Like the ready-made image: with an update service (without GitHub and without a card)."""
+    import json, socket, urllib.request
+    s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
+    d = Device(tmp_path, port); d.more = lambda env: [subprocess.Popen(["/usr/local/bin/python3", ROOT/"tests_ui/fake_update.py", tmp_path], env=env)]; d.start()
+    for _ in range(100):
+        if json.load(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/state", timeout=1))["update"]["managed"]: break
+        time.sleep(.1)
+    yield d; d.stop()

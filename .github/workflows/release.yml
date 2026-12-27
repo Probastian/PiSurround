@@ -1,0 +1,132 @@
+# Every push to main becomes a release. How versions, reuse and signatures work: Software/docs/releases.md
+name: Release
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency: # one after the other, nothing is skipped: without "queue: max", GitHub would drop waiting runs
+  group: release
+  queue: max
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    outputs:
+      release: ${{ steps.plan.outputs.release }}
+      build: ${{ steps.previous.outputs.build }}
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      previous: ${{ steps.plan.outputs.previous }}
+      fingerprint: ${{ steps.plan.outputs.fingerprint }}
+    env:
+      CACHE: /var/tmp/pisurround-cache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Next version
+        id: plan
+        run: python3 Software/release/release.py plan | tee -a "$GITHUB_OUTPUT"
+      - name: Did anything change for the device?
+        id: previous
+        if: steps.plan.outputs.release == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS: ${{ steps.plan.outputs.previous }}
+          FINGERPRINT: ${{ steps.plan.outputs.fingerprint }}
+        run: |
+          build=yes
+          if [ -n "$PREVIOUS" ] && gh release download "$PREVIOUS" -p release.json -D "$RUNNER_TEMP/previous"; then
+            build=$(python3 Software/release/assets.py needed "$RUNNER_TEMP/previous/release.json" "$FINGERPRINT")
+          fi
+          echo "build=$build" | tee -a "$GITHUB_OUTPUT"
+      - name: Tests
+        if: steps.previous.outputs.build == 'yes'
+        env:
+          PISURROUND_DRY: "1"
+        run: Software/release/ci-packages.sh && make -C Software/engine && python3 -m pytest -q Software/tests
+      - name: Month for the cache
+        if: steps.previous.outputs.build == 'yes'
+        id: month
+        run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+      # Packages, kernel and librespot. New every month (security updates) and whenever build.sh changes
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.previous.outputs.build == 'yes'
+        with:
+          path: ${{ env.CACHE }}
+          key: image-${{ steps.month.outputs.month }}-${{ hashFiles('Software/image/build.sh') }}
+          restore-keys: image-${{ steps.month.outputs.month }}-
+      - name: Image and update file
+        if: steps.previous.outputs.build == 'yes'
+        env:
+          PISURROUND_VERSION: ${{ steps.plan.outputs.version }}
+          PISURROUND_FINGERPRINT: ${{ steps.plan.outputs.fingerprint }}
+          PISURROUND_REPO: ${{ vars.UPDATE_REPO || github.repository }}
+          PISURROUND_SMALL_CACHE: "1"
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          python3 Software/release/release.py notes > "$RUNNER_TEMP/notes.md"
+          sudo -E env PISURROUND_NOTES="$RUNNER_TEMP/notes.md" bash Software/image/build.sh --release --update="$PWD/out/update" "$PWD/out/PiSurround.img.xz"
+          sudo chown -R "$(id -u):$(id -g)" "${CACHE:?}" out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.previous.outputs.build == 'yes'
+        with:
+          name: device
+          path: out
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
+  # Only this job sees the signing key and may write to the repository. It runs nothing that was downloaded
+  publish:
+    needs: build
+    if: needs.build.outputs.release == 'yes'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.build.outputs.version }}
+      TAG: ${{ needs.build.outputs.tag }}
+      PREVIOUS: ${{ needs.build.outputs.previous }}
+      FINGERPRINT: ${{ needs.build.outputs.fingerprint }}
+      BUILT: ${{ needs.build.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.build.outputs.build == 'yes'
+        with:
+          name: device
+          path: out
+      - name: Nothing changed for the device, take over the files of the last release
+        if: needs.build.outputs.build != 'yes'
+        run: gh release download "$PREVIOUS" -D out -p 'PiSurround.img.xz*' -p 'pisurround-update.*' -p release.json
+      - name: Sign
+        if: needs.build.outputs.build == 'yes'
+        env:
+          KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: Software/release/sign.sh out "$RUNNER_TEMP/signing"
+      - name: Publish
+        env:
+          TARGET: ${{ github.sha }}
+        run: |
+          { python3 Software/release/release.py notes; python3 Software/release/assets.py finish out "$VERSION" "$FINGERPRINT" "$BUILT"; } > notes.md
+          # a draft left behind by an aborted run
+          if [ "$(gh release view "$TAG" --json isDraft -q .isDraft 2>/dev/null)" = true ]; then gh release delete "$TAG" --yes; fi
+          find out -maxdepth 1 -type f -print0 | xargs -0 gh release create "$TAG" --draft --target "$TARGET" --title "PiSurround $VERSION" --notes-file notes.md
+          gh release edit "$TAG" --draft=false --latest
+      - name: Copy to a separate public repository, if there is one
+        if: vars.UPDATE_REPO != '' && vars.UPDATE_REPO != github.repository
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          UPDATE_REPO: ${{ vars.UPDATE_REPO }}
+        run: |
+          [ -n "$GH_TOKEN" ] || { echo "::warning::UPDATE_REPO is set, but the secret RELEASE_TOKEN is missing"; exit 0; }
+          find out -maxdepth 1 -type f -print0 | xargs -0 gh release create "$TAG" -R "$UPDATE_REPO" --title "PiSurround $VERSION" --notes-file notes.md --latest

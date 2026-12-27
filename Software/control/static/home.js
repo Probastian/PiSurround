@@ -1,0 +1,23 @@
+"use strict";
+/* Home page: room, what is playing, source, sound profile, volume. And the overview of the settings. */
+/* Room plan: the home page shows live which speaker is playing. The plan under "Room" that can be edited is in room.js. */
+function plan(){const box=h("div",{className:"room"},h("div",{className:"tv"})),dots={};
+for(const k of[...CH,"me"]){const e=h("div",{className:k==="me"?"me":"spk"},mark(k));dots[k]=e;box.append(e)}
+return{el:box,update(){const room=st.config.room;for(const k in dots){const[x,y]=k==="me"?room.listener:room.speakers[k],e=dots[k];e.style.left=x/room.width*100+"%";e.style.top=y/room.depth*100+"%"}box.style.aspectRatio=room.width+"/"+room.depth;const short=innerHeight<700&&innerWidth<900,max=short?165:Math.min(innerHeight*.33,innerWidth>=600&&innerWidth<900?400:300);box.style.maxWidth=max*room.width/room.depth+"px";box.style.margin="4px auto 0"},
+levels(){glow(dots)}}}
+function glow(dots){const s=st.status,m=st.measure,on=st.online&&s.active&&!st.config.mute;for(const k of CH){const l=m&&m.channel===k?.8:on||st.test===k?Math.max(0,Math.min(1,((s.peaks||{})[k]-s.volume_db+42)/42)):0;dots[k].style.setProperty("--l",(l||0).toFixed(2))}}
+const live=plan();$("open").append(icon("settings"));live.el.setAttribute("role","img");live.el.dataset.a="home.plan";$("live").append(live.el);
+
+/* Volume: dragging is relative. An accidental tap never makes it loud. */
+let vol=0,vd=null;const fa=$("fader");
+function showVol(){const n=Math.round(vol);$("fill").style.transform=`scaleX(${n/100})`;$("v1").textContent=$("v2").textContent=n;$("v2").style.clipPath=`inset(0 ${100-n}% 0 0)`;fa.setAttribute("aria-valuenow",n)}
+function setVol(v){vol=Math.max(0,Math.min(100,v));showVol();send("vol",()=>set({volume:Math.round(vol)}))}
+fa.onpointerdown=e=>{vd={x:e.clientX,v:vol,id:e.pointerId,on:false}};
+fa.onpointermove=e=>{if(!vd)return;if(!vd.on){if(Math.abs(e.clientX-vd.x)<6)return;vd.on=true;vd.x=e.clientX;fa.setPointerCapture(vd.id);return}setVol(vd.v+(e.clientX-vd.x)/fa.clientWidth*100)};
+fa.onpointerup=fa.onpointercancel=fa.onpointerleave=()=>vd=null;fa.onkeydown=e=>{const d={ArrowRight:2,ArrowUp:2,ArrowLeft:-2,ArrowDown:-2,PageUp:10,PageDown:-10,Home:-100}[e.key];if(d){e.preventDefault();setVol(vol+d)}};
+$("up").onclick=()=>setVol(vol+2);$("down").onclick=()=>setVol(vol-2);$("mute").onclick=()=>set({mute:!st.config.mute});$("open").onclick=()=>location.hash="#settings";
+
+function now(){const s=st.status,c=st.config;let a,b;if(!st.online){a=tr("home.engine_down");b=tr("home.engine_down_text")}else if(!s.out_open){a=tr("home.no_card");b=tr("home.no_card_text")}else{const tv=s.source==="tv";if(tv&&["unsupported","suspect"].includes(s.tv_format)){a=S("tv");b=F(s.tv_format)}else if(s.active){const t=st.track;a=t?t.title:S(s.source);b=t?[t.artist,S(s.source)].filter(Boolean).join(" · "):tv?F(s.tv_format):F("pcm");if(c.mute)b=tr("home.muted",{text:b})}else{a=tr("home.idle");b=c.source==="auto"?tr("home.idle_auto"):tr("home.idle_source",{source:S(c.source)})}}
+const g=a+"|"+b;if($("now").dataset.g!==g){$("now").classList.toggle("long",!st.track);$("now").dataset.g=g;$("now").replaceChildren(h("strong",{textContent:a}),h("span",{className:"soft small",textContent:b}))}pick($("src"),opts(SRC,S),c.source,v=>set({source:v}),k=>k,s.active?s.source:null)}
+V.settings={t:"ui.settings",build(){const L=[["room","room","M4 4h16v16H4zM4 14h6v6"],["calibration","measure","M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3M5 11a7 7 0 0 0 14 0M12 18v3"],["speakers","speakers","M6 3h12v18H6zM15 14a3 3 0 1 1-6 0 3 3 0 0 1 6 0M12 7h0"],["sound","sound","M4 7h10M18 7h2M4 17h2M10 17h10M16 4v6M8 14v6"],["sources","sources","M5 4v16M5 9h0M12 4v16M19 4v16M2 9h6M9 15h6M16 8h6"],["equalizer","eq","M3 14c4 0 4-7 8-7s4 10 10 10"],["remote","remote","M8 2h8v20H8zM12 6h0M12 11h0M12 15h0"],["display","display","M3 7h18v10H3zM7 12h5M16 12h1"],["homeassistant","ha","M3 11l9-8 9 8M6 9v11h12V9"],["device","device","M4 6h16v12H4zM8 18v3M16 18v3M9 12h6"],["network","network","M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 20h0"],["updates","update","M12 3v12M7 10l5 5 5-5M4 20h16"],["wizard","wizard","M4 20l11-11M14 4v3M18.5 5.5l-2 2M20 10h-3"]].filter(([k])=>st.net||k!=="network");
+return{el:[h("a",{className:"back only-phone",href:"#"},ico("M15 5l-7 7 7 7"),tr("ui.back")),h("h2",{textContent:tr("ui.settings"),tabIndex:-1}),h("ul",{className:"menu"},L.map(([k,t,i])=>h("li",{},h("a",{href:"#"+k},ico(i),h("span",{},h("strong",{textContent:tr(t+".title")}),h("span",{className:"soft small",textContent:tr(t+".menu")})),ico("M9 5l7 7-7 7")))))],update(){}}}};

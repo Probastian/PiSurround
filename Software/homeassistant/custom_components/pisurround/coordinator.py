@@ -63,6 +63,9 @@ class PiSurroundCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def action(self, name: str) -> None:
         await self._run(self.client.action(name))
 
+    async def install_update(self, version: str | None) -> None:
+        await self._run(self.client.install_update(version))
+
     async def _run(self, call) -> None:
         try:
             await call

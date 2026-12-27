@@ -115,6 +115,11 @@
       "sound_card": {
         "name": "Soundkarte"
       }
+    },
+    "update": {
+      "update": {
+        "name": "Aktualisierung"
+      }
     }
   },
   "exceptions": {

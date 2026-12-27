@@ -39,6 +39,9 @@ class PiSurroundClient:
     async def action(self, name: str) -> None:
         await self._post("api/action", {"action": name})
 
+    async def install_update(self, version: str | None) -> None:
+        await self._post("api/update", {"op": "install", "version": version})
+
     async def _post(self, path: str, body: dict[str, Any]) -> None:
         try:
             async with self._session.post(self.url / path, json=body, timeout=aiohttp.ClientTimeout(total=8)) as r:

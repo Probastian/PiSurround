@@ -23,11 +23,11 @@ if [ "$mem" -lt $MIN ] && [ -z "${FORCE:-}" ]; then
   echo "That also restarts your other containers. To build anyway: FORCE=1 $0"; exit 1
 fi
 case $arch in aarch64|arm64) p=linux/arm64;; *) p=linux/amd64;; esac
-mkdir -p "$OUT"
+mkdir -p "$OUT"; VERSION=$(python3 "$S/release/release.py" dev 2>/dev/null || true); echo "Version: ${VERSION:-unknown}"
 docker build --platform "$p" ${PISURROUND_BUILD_ARGS:-} -t pisurround-image-builder - < "$S/image/builder.Dockerfile"
 # --privileged: the build needs chroot and mounts of its own. Of the repo, the container only sees Software (read-only) and build.
 docker run --rm --privileged --platform "$p" -v "$S:/source:ro" -v "$OUT:/result" -v "$VOL:/cache" \
-  -e CACHE=/cache -e DEBIAN_FRONTEND=noninteractive -e OWNER="$(id -u):$(id -g)" ${PISURROUND_DOCKER_ARGS:-} pisurround-image-builder \
+  -e CACHE=/cache -e DEBIAN_FRONTEND=noninteractive -e PISURROUND_VERSION="${VERSION:-0.0.0-dev}" -e PISURROUND_REPO -e OWNER="$(id -u):$(id -g)" ${PISURROUND_DOCKER_ARGS:-} pisurround-image-builder \
   bash -c 'bash /source/image/build.sh "$@" /result/PiSurround.img.xz && chown "$OWNER" /result/PiSurround.img.xz*' -- ${args[@]+"${args[@]}"}
 echo; echo "Done: $OUT/PiSurround.img.xz"
 echo "Write it with Raspberry Pi Imager (Use custom). Answer the question about customisation with No."

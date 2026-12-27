@@ -1,0 +1,15 @@
+"use strict";
+/* Which page is shown, the language, and the live connection to the device. Loaded last. */
+const wide=matchMedia("(min-width:900px)");let cur=null,first=true,offline=false;
+function route(focus){$("toast").hidden=true;if(st&&first){first=false;if(!st.config.setup.done&&!location.hash){location.hash="#wizard";return}}const k=location.hash.slice(1),name=V[k]?k:wide.matches?"settings":"";document.body.classList.toggle("setup-on",!!name);document.body.classList.toggle("wizard",name==="wizard");if(!st||name===cur)return;cur=name;document.title=(name?tr(V[name].t)+", ":"")+st.config.name;if(!name){view=null;$("setup").replaceChildren();if(focus)$("open").focus({preventScroll:true});scrollTo(0,0);return}
+view=V[name].build();const box=h("div",{className:"view"},view.el);$("setup").replaceChildren(box);const b=box.querySelector(".only-phone");if(b&&wide.matches)b.hidden=true;view.update();if(view.live)view.live();if(focus){scrollTo(0,0);box.querySelector("h2").focus({preventScroll:true})}}
+addEventListener("hashchange",()=>route(true));wide.onchange=()=>{cur=null;route()};addEventListener("resize",()=>st&&live.update());
+/* Before the setup, the page speaks the browser's language until somebody picks one. After that, the saved one applies everywhere. */
+const guess=()=>(navigator.languages||[]).map(l=>l.slice(0,2)).find(l=>st0.languages[l]);let st0=null;
+const want=m=>{st0=m;return!m.config.setup.done&&m.config.setup.step==="language"?chosen||guess()||m.config.language:m.config.language};
+const files={},file=c=>files[c]||(files[c]=fetch(`/lang/${c}.json`).then(r=>{if(!r.ok)throw Error();return r.json()}).catch(e=>{delete files[c];throw e}));
+async function full(m){const c=want(m);if(c!==LC)try{const[a,b]=await Promise.all([file(c),file("en")]);L=a;EN=b;LC=c;document.documentElement.lang=c;document.querySelectorAll("[data-t]").forEach(e=>e.textContent=tr(e.dataset.t));document.querySelectorAll("[data-a]").forEach(e=>e.setAttribute("aria-label",tr(e.dataset.a)));st=m;if(cur!==null){cur=null;route()}}catch(e){if(!LC)return setTimeout(refresh,1500)}st=m;draw()}
+async function speak(c){chosen=c;await set({language:c})}
+function draw(){const c=st.config;$("name").textContent=c.name;live.update();live.levels();now();pick($("prof"),profiles(),c.profile,v=>set({profile:v}),PI);$("mute").setAttribute("aria-pressed",c.mute);fa.classList.toggle("off",c.mute);if(!vd&&free("vol")){vol=c.volume;showVol()}if(cur===null)route();else if(view){view.update();if(view.live)view.live()}}
+function link(){const w=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/ws");w.onmessage=e=>{const m=JSON.parse(e.data);if(m.config){offline=false;full(m)}else if(st){Object.assign(st,m);now();live.levels();if(view&&view.live)view.live()}};w.onclose=()=>{offline=true;$("now").dataset.g="";$("now").replaceChildren(h("strong",{textContent:LC?tr("ui.offline"):"PiSurround"}),h("span",{className:"soft small",textContent:LC?tr("ui.offline_text"):"…"}));setTimeout(link,2000)}}
+addEventListener("DOMContentLoaded",link);

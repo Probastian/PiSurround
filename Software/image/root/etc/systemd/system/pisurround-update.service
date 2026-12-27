@@ -1,0 +1,46 @@
+[Unit]
+Description=Update service (off unless turned on)
+After=pisurround-data.service pisurround-control.service
+ConditionPathExists=/etc/pisurround-release
+[Service]
+User=pisurround-update
+Group=pisurround-update
+RuntimeDirectory=pisurround-update
+RuntimeDirectoryMode=0750
+# The + is the only step with root rights: it hands over the partitions of the other slot
+ExecStartPre=+/usr/local/lib/pisurround/slot open
+ExecStart=/usr/local/lib/pisurround/update
+Restart=always
+RestartSec=5
+UMask=0077
+Nice=15
+IOSchedulingClass=idle
+MemoryMax=300M
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=-/data/update
+InaccessiblePaths=-/data/net -/data/pisurround -/data/ssh -/data/bluetooth
+ProtectHome=yes
+PrivateTmp=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+# Memory cards only. Which partitions, that is decided by the file permissions from "slot open"
+DevicePolicy=closed
+DeviceAllow=block-mmc rw
+DeviceAllow=block-sd rw
+[Install]
+WantedBy=multi-user.target

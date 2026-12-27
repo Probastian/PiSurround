@@ -82,3 +82,12 @@ async def test_track_details(hass, device):
     e = await add(hass, device); c = e.runtime_data; d = await raw(device); assert d["track"] is None
     c.async_set_updated_data({**d, "status": {**d["status"], "active": True, "source": "spotify"}, "track": {"title": "Song", "artist": "Who", "album": "LP"}}); await hass.async_block_till_done()
     a = hass.states.get(P).attributes; assert (a["media_title"], a["media_artist"], a["media_album_name"], a["app_name"]) == ("Song", "Who", "LP", "Spotify")
+
+async def test_update_only_with_permission_from_the_device(hass, image):
+    e = await add(hass, image); u = "update.pisurround_update"; await until(hass, lambda: hass.states.get(u)); s = hass.states.get(u); assert s.state == "unknown" and s.attributes["installed_version"] == "1.6.0" and s.attributes["latest_version"] is None and not s.attributes["supported_features"] & 1
+    with pytest.raises(HomeAssistantError): await hass.services.async_call("update", "install", {"entity_id": u}, blocking=True)
+    async def ask(**d):
+        async with aiohttp.ClientSession() as c, c.post(f"http://127.0.0.1:{image.port}/api/update", json=d) as r: assert r.status == 200, await r.text()
+    await ask(op="enable", on=True); await until(hass, lambda: hass.states.get(u).state == "off"); await ask(op="check"); await until(hass, lambda: hass.states.get(u).state == "on"); s = hass.states.get(u)
+    assert s.attributes["latest_version"] == "9.9.0" and s.attributes["release_url"] == "https://github.com/example/pisurround/releases"; assert "Show the version" in await hass.data["update"].get_entity(u).async_release_notes()
+    await hass.services.async_call("update", "install", {"entity_id": u}, blocking=True); await until(hass, lambda: hass.states.get(u).attributes["in_progress"]); await until(hass, lambda: hass.states.get(u).state == "off" and hass.states.get(u).attributes["installed_version"] == "9.9.0")
