@@ -2,7 +2,7 @@
 Usage: python3 tests_ui/flow.py OUTDIR [--lang de|en] [--port 8150]
 Writes flow.html (one file, zoom and drag), flow.png (the whole board) and shots/*.png. Also a smoke test: script errors end with code 1,
 horizontal scrolling, small targets and raw text keys are warnings. After a redesign, adapt the table TAP: a tap that isn't found is only a warning."""
-import argparse, asyncio, base64, html, io, json, os, re, signal, subprocess, sys, time, urllib.request
+import argparse, asyncio, base64, html, io, json, os, re, subprocess, sys, time, urllib.request
 from pathlib import Path
 from PIL import Image
 from playwright.async_api import async_playwright
@@ -43,7 +43,7 @@ NAMES = {**{"w-" + k: v for k, v in STEPS.items()}, "home": L("Start", "Home"), 
          "speakers": L("Boxen", "Speakers"), "speakers-playing": L("Testton läuft", "Test tone"), "sound": L("Klang", "Sound"), "sources": L("Quellen", "Sources"), "equalizer": "Equalizer", "equalizer-point": L("Punkt gewählt", "Point selected"),
          "calibration": L("Beginn", "Start"), "m-warning": L("Hinweis", "Warning"), "m-page": L("Messseite", "Measuring page"), "m-playing": L("Messung läuft", "Playing"), "m-result": L("Ergebnis", "Result"), "m-applied": L("Übernommen", "Applied"),
          "network": L("WLAN", "Wi-Fi"), "wifi-password": L("Passwort", "Password"), "wifi-switching": L("Verbindet", "Switching"), "wifi-wrong": L("Falsches Passwort", "Wrong password"), "updates": L("Updates aus", "Updates off"), "updates-on": L("Updates an", "Updates on"),
-         "updates-offer": L("Neue Version", "New version"), "updates-confirm": L("Bestätigen", "Confirm"), "updates-installing": L("Installiert", "Installing"), "remote": L("Fernbedienung", "Remote"), "remote-learning": L("Taste lernen", "Learning"),
+         "updates-offer": L("Neue Version", "New version"), "updates-confirm": L("Bestätigen", "Confirm"), "updates-installing": L("Wird installiert", "Installing"), "remote": L("Fernbedienung", "Remote"), "remote-learning": L("Taste lernen", "Learning"),
          "display": "Display", "homeassistant": "Home Assistant", "device": L("Gerät", "Device")}
 PAGES = ["room", "speakers", "sound", "sources", "equalizer", "calibration", "network", "updates", "remote", "display", "homeassistant", "device"]
 SHOT, EDGE, WARN, ERR = {}, [], [], []            # SHOT: name -> picture, height, taps {to: [x, y, on the screen without scrolling]}, links {hash: point}
@@ -54,7 +54,7 @@ if(/^(t|text):/.test(s)){const t=s[0]==='t'&&s[1]===':'?tx[s.slice(2)]:s.slice(5
 l=[...root.querySelectorAll('button,a,summary,label,[role=button],[role=switch]')].filter(e=>re.test(e.getAttribute('aria-label')||'')||re.test(e.title||'')||re.test(e.textContent))}
 else l=[...document.querySelectorAll(s)].filter(e=>!d||d.contains(e));
 l=l.filter(vis);if(l.length)return last?l[l.length-1]:l[0]}return null}"""
-JS_POINT = "e=>{const r=(e.matches('label')&&e.querySelector(':scope>i')||e).getBoundingClientRect(),w=e.getBoundingClientRect(),q=r.width>8?r:w,wide=q.width>90&&e.tagName!=='LABEL';return[(wide?q.right-Math.min(24,q.width*.15):q.left+q.width/2)+scrollX,q.top+q.height/2+scrollY,e.contains(document.elementFromPoint(q.left+q.width/2,q.top+q.height/2))]}"
+JS_POINT = "e=>{const r=(e.matches('label')&&e.querySelector(':scope>i')||e).getBoundingClientRect(),w=e.getBoundingClientRect(),q=r.width>8?r:w,wide=q.width>90&&e.tagName!=='LABEL';return[(wide?q.right-Math.min(24,q.width*.15):q.width>50&&q.width===q.height?q.right-6:q.left+q.width/2)+scrollX,q.top+q.height/2+scrollY,e.contains(document.elementFromPoint(q.left+q.width/2,q.top+q.height/2))]}"
 JS_CHECK = r"""areas=>{const s=[...document.querySelectorAll('button,a,summary')].filter(e=>e.offsetParent&&(e.offsetHeight<44||e.offsetWidth<44)).map(e=>(e.getAttribute('aria-label')||e.textContent).trim().slice(0,40)+' '+e.offsetWidth+'x'+e.offsetHeight);
 const k=document.body.innerText.match(new RegExp('(^|\\s)(?:'+areas.join('|')+')\\.[a-z_]+[a-z_.]*(?=\\s|$)'));return{wide:document.documentElement.scrollWidth-innerWidth,small:s,key:k&&k[0].trim()}}"""
 JS_LINKS = r"""()=>{const l=[...document.querySelectorAll('#setup a[href^="#"]')].filter(e=>e.offsetParent&&e.hash.length>1).map(e=>[e.hash.slice(1),e.getBoundingClientRect()]);
@@ -267,5 +267,5 @@ async def main():
 
 ps = [subprocess.Popen([sys.executable, R/"tests_ui/serve.py", str(n)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for n in (A.port, A.port + 10)]
 try: code = asyncio.run(main())
-finally: [q.send_signal(signal.SIGINT) for q in ps]; [q.wait() for q in ps]            # Ctrl+C, so that serve.py ends its helpers
+finally: [q.terminate() for q in ps]; [q.wait() for q in ps]
 sys.exit(code)
