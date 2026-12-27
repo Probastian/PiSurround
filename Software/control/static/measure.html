@@ -3,39 +3,32 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#dfe6e6" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#152226" media="(prefers-color-scheme:dark)">
 <link rel="icon" href="data:,"><title>PiSurround</title>
-<style>
-:root{--bg:#dfe6e6;--floor:#cfdada;--sheet:#f5f8f8;--ink:#16282d;--soft:#475c62;--line:#b3c1c2;--act:#115e63;--on:#fff;--lamp:#e09a1a;--bad:#a5301f;--r:14px}
-@media(prefers-color-scheme:dark){:root{--bg:#152226;--floor:#1c2d32;--sheet:#203338;--ink:#e6eeee;--soft:#a3b6b9;--line:#3d5459;--act:#6cc5c1;--on:#0d1e21;--lamp:#f2b544;--bad:#ff9c8a}}
-*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 ui-rounded,"SF Pro Rounded","Nunito Sans","Segoe UI Variable Text",system-ui,sans-serif}
-main{max-width:520px;margin:auto;padding:max(20px,env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom))}h1{font-size:22px;line-height:1.2;font-weight:650;margin:0;outline:none}p,ol{margin:0}ol{padding-left:1.3em}li+li{margin-top:8px}main>*+*{margin-top:18px}.soft{color:var(--soft)}.small{font-size:14px}[hidden]{display:none!important}
-button,.btn{font:inherit;color:inherit;cursor:pointer;min-height:48px;border-radius:var(--r);padding:0 16px;border:1.5px solid var(--line);background:var(--sheet);display:inline-flex;align-items:center;justify-content:center;text-decoration:none;touch-action:manipulation}.main{background:var(--act);border-color:var(--act);color:var(--on);font-weight:600}.big{width:100%;min-height:60px}
-:focus-visible{outline:3px solid var(--lamp);outline-offset:2px}.note{border-left:4px solid var(--lamp);padding:4px 0 4px 12px}.bad{border-color:var(--bad)}.good{border-color:var(--act)}.row{display:flex;flex-wrap:wrap;gap:8px}
-label{display:block}label span{display:flex;justify-content:space-between}label b{font-variant-numeric:tabular-nums}input{width:100%;height:44px;margin:0;accent-color:var(--act)}
-#now{text-align:center;padding:20px 0}#now strong{display:block;font-size:26px;line-height:1.2}#bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:20px}#bar i{display:block;height:100%;background:var(--act);transform-origin:left;transform:scaleX(0)}#mic{height:8px;width:160px;margin:14px auto 0;border-radius:4px;background:var(--floor);overflow:hidden}#mic i{display:block;height:100%;background:var(--lamp);transform-origin:left;transform:scaleX(0)}
-</style></head><body><main>
-<h1 id="title" tabindex="-1"></h1><p id="msg" class="note" role="status" hidden></p>
-<div id="run" hidden><div id="now"><strong id="who"></strong><div id="mic" aria-hidden="true"><i></i></div><div id="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div></div><button class="big" id="stop"></button></div>
-<div id="before"><ol id="how"></ol></div><label id="lv"><span><span id="lt"></span><b id="lo"></b></span><input id="level" type="range" step="2"></label>
-<button class="main big" id="go"></button><button class="big" id="sim" hidden></button><div class="row" id="after"></div><p class="soft small" id="priv"></p>
-</main><script src="/measure.js"></script><script>
+<link rel="stylesheet" href="/ui.css"></head><body><main class="rm-page">
+<div class="top"><a class="ib plain" id="back"></a><h2 id="title" tabindex="-1"></h2></div><p id="msg" class="note" role="status" hidden></p>
+<div id="run" class="rm-live" hidden><strong id="who" role="status"></strong><div id="mic" aria-hidden="true"><i></i></div></div>
+<div id="before"><div class="hero" id="pic"></div><ul id="how" class="rm-tips"></ul></div>
+<label id="lv" class="sl si"><span><span id="lt"></span><output id="lo"></output></span><input id="level" type="range" step="2"></label>
+<div id="after"></div><div class="rm-start" id="begin"><button class="ib main big" id="go"></button><span id="gt" aria-hidden="true"></span></div><button class="btn" id="sim" hidden></button><p class="soft small rm-priv" id="priv"></p>
+</main><script src="/icons.js"></script><script src="/measure.js"></script><script>
 "use strict";
-const $=i=>document.getElementById(i);let L={},EN={},S=null,more=location.hash==="#more",stopping=null,running=false;
+const $=i=>document.getElementById(i);const plan=RM.plan(),ring=RM.ring("",()=>stopping.abort());plan.place(RM.unpack(location.hash.slice(1).split(",").pop()),Math.min(420,innerHeight*.42));let L={},EN={},S=null,more=location.hash.startsWith("#more"),stopping=null,running=false;
 const tr=(k,p)=>(L[k]??EN[k]??k).replace(/\{(\w+)\}/g,(m,x)=>p&&x in p?p[x]:m),show=(t,c)=>{$("msg").textContent=t;$("msg").className="note "+(c||"");$("msg").hidden=!t};
-function draw(){const max=S.places>=S.max_places;$("title").textContent=running?tr("measure.stay_quiet"):tr(more?"measure.page_more":"measure.page_title");$("run").hidden=!running;for(const i of["before","lv","go","priv","after"])$(i).hidden=running;$("sim").hidden=running||!S.demo;$("go").hidden=running||more&&max;
-$("how").replaceChildren(...(more?["measure.step_more","measure.step_quiet"]:["measure.step_seat","measure.step_quiet","measure.step_sub"]).map(k=>{const l=document.createElement("li");l.textContent=tr(k);return l}));$("go").textContent=tr("measure.go");$("sim").textContent=tr("measure.simulate");$("stop").textContent=tr("measure.stop");$("lt").textContent=tr("measure.level");$("priv").textContent=tr("measure.private");
-$("level").min=S.limits[0];$("level").max=S.limits[1];$("lo").textContent=$("level").value.replace("-","−")+" dB";const a=$("after");a.replaceChildren();const b=document.createElement("a");b.className="btn"+(S.places?" main":"");b.href=S.back;b.textContent=tr(S.places?"measure.see_result":"measure.back");a.append(b);b.style.width="100%";$("go").className=S.places?"big":"main big";(S.places?$("run"):$("priv")).before(a)}
+const label=(e,t)=>{e.title=t;e.setAttribute("aria-label",t)};
+function draw(){const max=S.places>=S.max_places,done=S.places>0;$("title").textContent=tr(running?"measure.stay_quiet":more?"measure.page_more":"measure.page_title");$("run").hidden=!running;for(const i of["before","lv","begin","priv","after"])$(i).hidden=running;$("sim").hidden=running||!S.demo;if(more&&max)$("begin").hidden=true;$("back").hidden=running;$("back").href=S.back;label($("back"),tr("measure.back"));
+$("how").replaceChildren(...(more?[["sofa","measure.step_more"],["mute","measure.step_quiet"]]:[["phone","measure.step_seat"],["mute","measure.step_quiet"],["close","measure.step_case"]]).map(([n,k])=>RM.mk("li",{},icon(n),RM.mk("span",{},tr(k)))));$("pic").hidden=done;label($("go"),tr("measure.go"));$("gt").textContent=tr("measure.go");$("sim").textContent=tr("measure.simulate");label(ring.btn,tr("measure.stop"));$("lt").textContent=tr("measure.level");$("priv").replaceChildren(icon("lock"),tr("measure.private"));
+$("level").min=S.limits[0];$("level").max=S.limits[1];$("lo").textContent=$("level").value.replace("-","−")+" dB";const a=$("after");a.replaceChildren();if(done){const b=RM.mk("a",{class:"btn main rm-word",href:S.back},icon("check"),RM.mk("span",{},tr("measure.see_result")));a.append(b)}$("go").className="ib big"+(done?"":" main")}
 async function state(){S=await(await fetch("/api/measure")).json()}
 /* mode "mic": the real thing. "sim": the demo invents the recording. */
-async function measure(mode){show("");running=true;stopping=new AbortController();draw();$("who").textContent=tr("measure.quiet_please");$("title").focus();let m=null,lock=null,meter=null;const wait=t=>new Promise(r=>setTimeout(r,t));
+async function measure(mode){show("");running=true;stopping=new AbortController();draw();plan.reset();plan.lit(null);ring.set(0);$("who").textContent=tr("measure.quiet_please");$("title").focus();let m=null,lock=null,meter=null;const wait=t=>new Promise(r=>setTimeout(r,t));
 const hidden=()=>{if(document.hidden)stopping.abort()};document.addEventListener("visibilitychange",hidden);
 try{if(mode==="mic"){try{m=await CAL.mic()}catch(e){throw Error(tr(e.name==="NotAllowedError"?"measure.mic_denied":"measure.mic_missing"))}meter=setInterval(()=>{if(!m)return;const p=m.peak();$("mic").firstChild.style.transform=`scaleX(${Math.max(0,Math.min(1,1+Math.log10(p+1e-4)/3))})`},120);await wait(600)}
 try{lock=await navigator.wakeLock.request("screen")}catch(e){}
-await CAL.play(+$("level").value,a=>{$("who").textContent=a.channel?tr("speaker."+a.channel):tr("measure.quiet_please");const f=a.pos/a.total;$("bar").firstChild.style.transform=`scaleX(${f})`;$("bar").setAttribute("aria-valuenow",Math.round(f*100))},stopping.signal);
-await wait(700);$("who").textContent=tr("measure.analyzing");
+await CAL.play(+$("level").value,a=>{$("who").textContent=a.channel?tr("speaker."+a.channel):tr("measure.quiet_please");plan.lit(a.channel,true);ring.set(a.pos/a.total)},stopping.signal);
+await wait(700);$("who").textContent=tr("measure.analyzing");plan.lit(null,true);ring.set(null);
 if(m){const r=m.stop(),blob=r.blob(),proc=m.processed;m=null;if(r.broken)throw Error(tr("measure.bad.interrupted"));await CAL.upload(blob,more,proc)}else await CAL.json("/api/measure/simulate",{place:more?"more":"seat"});
 await state();more=true;show(tr("measure.worked"),"good")}
 catch(e){await CAL.json("/api/measure/stop").catch(()=>{});show(e.name==="AbortError"?tr("measure.error.stopped"):e instanceof TypeError||!e.message?tr("ui.no_answer"):e.message,"bad");if(e.code==="measure.bad.quiet")$("level").value=Math.min(S.limits[1],+$("level").value+6);if(e.code==="measure.bad.clipped")$("level").value=Math.max(S.limits[0],+$("level").value-6)}
 if(m)m.stop();clearInterval(meter);if(lock)lock.release().catch(()=>{});document.removeEventListener("visibilitychange",hidden);running=false;draw();$("title").focus()}
-$("go").onclick=()=>measure("mic");$("sim").onclick=()=>measure("sim");$("stop").onclick=()=>stopping.abort();$("level").oninput=()=>draw();
+$("go").onclick=()=>measure("mic");$("sim").onclick=()=>measure("sim");$("run").prepend(plan.el);$("run").append(ring.el);ring.btn.id="stop";$("pic").append(RM.scene());$("lv").prepend(icon("loud"));$("go").append(icon("mic"));$("back").append(icon("back"));$("level").oninput=()=>draw();
 (async()=>{try{await state();[L,EN]=await Promise.all([S.language,"en"].map(async c=>(await fetch(`/lang/${c}.json`)).json()));document.documentElement.lang=S.language;document.title=tr("measure.title");$("level").min=S.limits[0];$("level").max=S.limits[1];$("level").value=S.level;draw();if(!window.isSecureContext||!navigator.mediaDevices){$("go").disabled=true;show(tr("measure.no_mic_here"),"bad")}}catch(e){setTimeout(()=>location.reload(),3000)}})();
 </script></body></html>
