@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+# Fertige Images sind zu gross fuer Git, sie gehoeren in ein Release
+*.img
+*.img.xz
+*.img.gz
+/Software/image/work/
+/Software/image/cache/
+
+# Kompilate
+/Software/engine/pisurroundd
+/Software/engine/pisurround-offline
+*.o
+*.so

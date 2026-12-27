@@ -1,0 +1,16 @@
+[Unit]
+Description=WLAN, Einrichtungs-Hotspot und Name
+After=pisurround-data.service dbus.service systemd-networkd.service pisurround-control.service
+Wants=systemd-networkd.service
+[Service]
+ExecStart=/usr/local/lib/pisurround/net
+RuntimeDirectory=pisurround-net
+RuntimeDirectoryMode=0755
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/data/net /run
+ProtectHome=yes
+[Install]
+WantedBy=multi-user.target

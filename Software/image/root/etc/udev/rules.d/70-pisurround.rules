@@ -1,0 +1,4 @@
+SUBSYSTEM=="spidev", GROUP="spi", MODE="0660"
+SUBSYSTEM=="gpio", KERNEL=="gpiochip*", GROUP="gpio", MODE="0660"
+# Sobald die Soundkarte da ist (auch nach dem Umstecken): optischen Eingang wählen
+ACTION=="add", SUBSYSTEM=="sound", KERNEL=="controlC*", ATTRS{idVendor}=="0d8c", ATTRS{idProduct}=="0102", TAG+="systemd", ENV{SYSTEMD_WANTS}+="pisurround-mixer.service"

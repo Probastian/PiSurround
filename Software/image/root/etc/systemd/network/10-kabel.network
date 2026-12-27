@@ -1,0 +1,9 @@
+[Match]
+Name=eth*
+[Link]
+RequiredForOnline=no
+[Network]
+DHCP=yes
+[DHCPv4]
+ClientIdentifier=mac
+RouteMetric=100

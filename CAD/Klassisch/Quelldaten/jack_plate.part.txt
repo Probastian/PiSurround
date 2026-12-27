@@ -1,0 +1,28 @@
+partdown 3
+part "Buchsenplatte" {
+  material "PETG"
+  color "#c96f4a"
+  made by print(walls: 3, infill: 100, supports: false)
+  or made by print(process: "SLS"), material "PA12"
+
+  use card = part("sound_board.part")
+  // why: Fotomaße sind ungenau, deshalb zuerst nur dieses kleine Teil drucken und an die echte Karte halten.
+  param thick = 2 mm in 1.6..2.1 mm "Plattenstärke"
+  param play_x = 1 mm in 0.4..2 mm "Spiel seitlich"
+  param play_z = 2.6 mm in 1..4 mm "Spiel in der Höhe"
+  param shift_x = 0 mm in -2..2 mm "Löcher seitlich verschieben"
+  param shift_z = 0 mm in -2..2 mm "Löcher in der Höhe verschieben"
+  // Unterkante steht auf dem Boden, die Platine liegt 5 mm darüber.
+  let hole_z = 5 mm + card.board_t + card.axis_h + shift_z
+
+  sketch plan on xz { outline = rect(100.6 mm, 31.8 mm, center: [-2.4 mm, 15.9 mm], corner: 1 mm) }
+  plate = extrude(plan, thick)
+  // Hochkant-Langlöcher für die sechs Buchsenhälse.
+  sketch hole_plan on xz { slots = repeat(slot(from: [shift_x, hole_z - play_z / 2], to: [shift_x, hole_z + play_z / 2], width: card.barrel_d + play_x), at: [[36.7 mm, 0], [22.6 mm, 0], [8.6 mm, 0], [-7.9 mm, 0], [-22 mm, 0], [-36.2 mm, 0]]) }
+  jack_slots = cut(hole_plan)
+  // Kerbe oben markiert die Kopfhörerseite.
+  sketch mark_plan on xz { mark = circle(d: 4 mm, center: [40 mm, 31.8 mm]) }
+  mark = cut(mark_plan)
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1])
+  frame print_bed = place(plate.front, at: [-2.4 mm, 15.9 mm])
+}

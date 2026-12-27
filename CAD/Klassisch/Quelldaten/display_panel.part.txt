@@ -1,0 +1,46 @@
+partdown 3
+part "Displayblende" {
+  material "PETG"
+  color "#2b2d30"
+  made by print(walls: 3, infill: 40, supports: false)
+  or made by print(process: "SLS"), material "PA12"
+
+  use base = part("base.part")
+  // why: Module sind je nach Verkäufer verschieden. Passt das Fenster nicht, wird nur diese Blende neu gedruckt.
+  param win_w = 79 mm in 74..86 mm "Fensterbreite"
+  param win_h = 21.4 mm in 18..26 mm "Fensterhöhe"
+  param win_dx = 0 mm in -3..3 mm "Fenster seitlich verschieben"
+  param win_dz = 0 mm in -4..4 mm "Fenster in der Höhe verschieben"
+  param gap = 0.25 mm in 0.15..0.4 mm "Spiel im Ausschnitt"
+  param ir_d = 6 mm in 4..6.4 mm "Fenster für IR-Empfänger"
+  param post_h = 6.5 mm in 6..8 mm "Höhe der Klemmpfosten"
+  let t = base.wall
+  // Ursprung: Fenstermitte an der Außenseite der Front, y zeigt nach innen.
+  let half = 62 mm - gap
+  let low = base.floor_t + 3.5 mm + gap - 25 mm
+  let high = 44 mm - 0.2 mm - 25 mm
+
+  sketch out_plan on xz { outline = rect(2 * half, high - low, center: [0, (high + low) / 2]) }
+  sketch in_plan on xz(-t) { outline = rect(2 * (half + t), high - low + t, center: [0, (high + low - t) / 2]) }
+  plate = loft([in_plan, out_plan])
+  // Fenster mit schräger Kante.
+  sketch win_plan on xz { win = rect(win_w, win_h, center: [win_dx, win_dz], corner: 1 mm) }
+  window = cut(win_plan)
+  win_edge = chamfer(edges(plate.front, window.walls), 1.2 mm)
+  // Vier Pfosten für die Klemmen, neben der Platine.
+  sketch post_plan on xz(-t + 0.5 mm) { posts = repeat(circle(d: 7 mm), at: [[-56 mm, -13 mm], [56 mm, -13 mm], [56 mm, 13 mm], [-56 mm, 13 mm]]) }
+  posts = extrude(post_plan, post_h + 0.5 mm, down: true)
+  pilots = hole(posts.back, at: [[-56 mm, -13 mm], [56 mm, -13 mm], [56 mm, 13 mm], [-56 mm, 13 mm]], d: 2.6 mm, depth: post_h + t - 1.6 mm)
+  // rough: Tasche für einen TSOP4838, Beinchen nach hinten, mit Heißkleber fixieren.
+  sketch ir_plan on xz(-t + 0.5 mm) { holder = rect(9 mm, 10 mm, center: [56.2 mm, 0], corner: 0.8 mm) }
+  ir_holder = extrude(ir_plan, 5.5 mm, down: true)
+  sketch ir_pocket_plan on ir_holder.back { pocket = rect(6.4 mm, 7.4 mm, center: [-56.2 mm, 0]) }
+  ir_pocket = cut(ir_pocket_plan, depth: 5.8 mm)
+  ir_window = hole(plate.front, at: [56.2 mm, 0], d: ir_d, depth: 3 mm)
+
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1])
+  frame display_seat = place(origin: [win_dx, t, win_dz], z: [0, -1, 0], x: [1, 0, 0])
+  frame clip_a = spin(place(origin: [56 mm, t + post_h, 13 mm], z: [0, 1, 0], x: [1, 0, 0]), count: 2, about: y)
+  frame clip_b = spin(place(origin: [56 mm, t + post_h, -13 mm], z: [0, 1, 0], x: [1, 0, 0]), count: 2, about: y)
+  frame print_bed = place(plate.front, at: [0, 0])
+}

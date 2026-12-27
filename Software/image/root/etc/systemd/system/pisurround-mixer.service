@@ -1,0 +1,7 @@
+[Unit]
+Description=Optischen Eingang und Pegel der Soundkarte einstellen
+DefaultDependencies=no
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/default/pisurround
+ExecStart=/usr/local/bin/pisurround-mixer ${CARD}

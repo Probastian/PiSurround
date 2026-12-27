@@ -1,0 +1,112 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "PiSurround verbinden",
+        "description": "Gib die Adresse ein, unter der du die Weboberfläche öffnest.",
+        "data": {
+          "host": "Adresse",
+          "port": "Port"
+        },
+        "data_description": {
+          "host": "Name oder IP des Raspberry Pi, zum Beispiel pisurround.local",
+          "port": "Normalerweise 8080"
+        }
+      },
+      "reconfigure": {
+        "title": "Adresse ändern",
+        "description": "Nur nötig, wenn der Pi eine neue Adresse hat.",
+        "data": {
+          "host": "Adresse",
+          "port": "Port"
+        },
+        "data_description": {
+          "host": "Name oder IP des Raspberry Pi, zum Beispiel pisurround.local",
+          "port": "Normalerweise 8080"
+        }
+      },
+      "confirm": {
+        "title": "PiSurround gefunden",
+        "description": "{name} unter {host} hinzufügen?"
+      }
+    },
+    "error": {
+      "cannot_connect": "Keine Verbindung. Läuft der Pi, und öffnet sich seine Weboberfläche unter dieser Adresse?"
+    },
+    "abort": {
+      "already_configured": "Dieses Gerät ist schon eingerichtet.",
+      "cannot_connect": "Keine Verbindung. Läuft der Pi, und öffnet sich seine Weboberfläche unter dieser Adresse?",
+      "wrong_device": "Unter dieser Adresse antwortet ein anderes PiSurround-Gerät.",
+      "reconfigure_successful": "Adresse geändert."
+    }
+  },
+  "entity": {
+    "select": {
+      "upmix": {
+        "name": "Stereo verteilen",
+        "state": {
+          "stereo": "Nur vorn",
+          "matrix": "Surround",
+          "all": "Alle Boxen"
+        }
+      },
+      "night": {
+        "name": "Nachtmodus",
+        "state": {
+          "off": "Aus",
+          "low": "Sanft",
+          "medium": "Mittel",
+          "high": "Stark"
+        }
+      }
+    },
+    "number": {
+      "center_level": {
+        "name": "Pegel Center"
+      },
+      "subwoofer_level": {
+        "name": "Pegel Subwoofer"
+      },
+      "rear_level": {
+        "name": "Pegel hinten"
+      },
+      "dialog": {
+        "name": "Stimmen anheben"
+      },
+      "bass": {
+        "name": "Bass"
+      },
+      "treble": {
+        "name": "Höhen"
+      }
+    },
+    "sensor": {
+      "tv_format": {
+        "name": "TV-Tonformat",
+        "state": {
+          "none": "Kein Signal",
+          "checking": "Wird geprüft",
+          "pcm": "Stereo (PCM)",
+          "dolby_digital": "Dolby Digital",
+          "dts": "DTS",
+          "unsupported": "Nicht unterstützt",
+          "suspect": "Gestört"
+        }
+      }
+    },
+    "binary_sensor": {
+      "sound_card": {
+        "name": "Soundkarte"
+      }
+    }
+  },
+  "exceptions": {
+    "unreachable": {
+      "message": "PiSurround ist nicht erreichbar: {error}"
+    },
+    "rejected": {
+      "message": "PiSurround hat den Wert abgelehnt: {error}"
+    }
+  }
+}

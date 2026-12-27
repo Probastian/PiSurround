@@ -1,0 +1,39 @@
+import asyncio, os, subprocess, sys, time
+from pathlib import Path
+import pytest
+from pytest_socket import enable_socket, socket_allow_hosts
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT/"homeassistant"))
+
+@pytest.fixture(autouse=True)
+def custom(enable_custom_integrations, socket_enabled):
+    socket_allow_hosts(["127.0.0.1", "127.0.0.2", "::1"], allow_unix_socket=True)
+    import homeassistant.loader as l, custom_components
+    p = str(ROOT/"homeassistant/custom_components")
+    if p not in custom_components.__path__: custom_components.__path__.insert(0, p) if isinstance(custom_components.__path__, list) else setattr(custom_components, "__path__", [p, *custom_components.__path__])
+    yield
+
+class Device:
+    """Echte Engine (ohne Soundkarte) plus echte Steuerung als eigene Prozesse."""
+    def __init__(self, d, port): self.d, self.port, self.p = d, port, []
+    def start(self):
+        env = {**os.environ, "PISURROUND_DRY": "1", "PISURROUND_CONFIG": str(self.d/"c.json"), "PISURROUND_SOCKET": str(self.d/"e.sock"), "PISURROUND_PORT": str(self.port), "PISURROUND_META_PORT": "0"}
+        self.p = [subprocess.Popen([ROOT/"engine/pisurroundd", "-i", "null", "-a", "null", "-s", "null", "-b", "null", "-o", "null", "-S", self.d/"e.sock"], env=env, stderr=subprocess.DEVNULL),
+                  subprocess.Popen(["/usr/local/bin/python3", ROOT/"control/pisurround_control.py"], env=env, stdout=subprocess.DEVNULL)]
+        import urllib.request, json
+        for _ in range(100):
+            try:
+                if json.load(urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/state", timeout=1))["online"]: return
+            except OSError: pass
+            time.sleep(.1)
+        raise RuntimeError("Gerät startet nicht")
+    def stop(self):
+        for p in self.p: p.terminate()
+        for p in self.p: p.wait(10)
+        self.p = []
+
+@pytest.fixture
+def device(tmp_path):
+    import socket
+    s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
+    d = Device(tmp_path, port); d.start(); yield d; d.stop()

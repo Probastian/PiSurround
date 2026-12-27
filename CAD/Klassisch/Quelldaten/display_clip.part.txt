@@ -1,0 +1,22 @@
+partdown 3
+part "Displayklemme" {
+  material "PETG"
+  color "#c96f4a"
+  made by print(walls: 3, infill: 100, supports: false)
+  or made by print(process: "SLS"), material "PA12"
+
+  use display = part("display.part")
+  use panel = part("display_panel.part")
+  // Ursprung: Mitte der Pfostenoberseite, +x zeigt nach außen, die Nase greift auf die Platine.
+  let nose_h = max(panel.post_h - display.clamp_t, 0.2 mm)
+  sketch plan on xy { bar = rect(16 mm, 7 mm, center: [-2.5 mm, 0], corner: 1 mm) }
+  bar = extrude(plan, 3 mm)
+  sketch nose_plan on bar.bottom { nose = rect(3.6 mm, 7 mm, center: [-8.7 mm, 0], corner: 1 mm) }
+  nose = extrude(nose_plan, nose_h)
+  // Langloch: je nach Platinenbreite nach innen oder außen schieben.
+  sketch slot_plan on bar.top { travel = slot(from: [-2 mm, 0], to: [2 mm, 0], width: 3.5 mm) }
+  travel = cut(slot_plan)
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1])
+  frame screw = place(bar.top, at: [0, 0])
+  frame print_bed = place(bar.top, at: [-2.5 mm, 0])
+}

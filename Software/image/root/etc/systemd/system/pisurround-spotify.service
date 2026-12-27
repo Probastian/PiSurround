@@ -1,0 +1,14 @@
+[Unit]
+Description=Spotify Connect (librespot)
+After=pisurround-airplay.service
+[Service]
+DynamicUser=yes
+SupplementaryGroups=audio
+RuntimeDirectory=pisurround-spotify
+Environment=NAME=PiSurround
+EnvironmentFile=-/data/net/name.env
+ExecStart=/usr/local/bin/librespot --quiet --name ${NAME} --device-type speaker --backend alsa --device pisurround_spotify --bitrate 320 --disable-audio-cache --disable-credential-cache --tmp /run/pisurround-spotify --onevent /usr/local/bin/pisurround-spotify-event
+Restart=always
+RestartSec=10
+[Install]
+WantedBy=multi-user.target

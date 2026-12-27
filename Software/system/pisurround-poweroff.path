@@ -1,0 +1,6 @@
+[Unit]
+Description=Wartet auf: Herunterfahren vom Gerät aus
+[Path]
+PathExists=/run/pisurround-control/poweroff
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,16 @@
+[Unit]
+Description=AirPlay
+After=avahi-daemon.service pisurround-net.service
+Wants=avahi-daemon.service
+[Service]
+User=shairport-sync
+SupplementaryGroups=audio
+Environment=NAME=PiSurround
+EnvironmentFile=-/data/net/name.env
+ExecStart=/usr/bin/shairport-sync -a ${NAME}
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,21 @@
+[Unit]
+Description=PiSurround Steuerung (Web, Home Assistant, Knopf, IR)
+After=pisurround-data.service
+[Service]
+User=pisurround
+SupplementaryGroups=input spi gpio bluetooth
+RuntimeDirectory=pisurround-control
+WorkingDirectory=/run/pisurround-control
+EnvironmentFile=/etc/default/pisurround
+Environment=PISURROUND_CONFIG=/data/pisurround/config.json PISURROUND_PORT=8080,80 LG_WD=/run/pisurround-control PYTHONPATH=/opt/pisurround/control
+ExecStartPre=+-/usr/local/bin/pisurround-ir
+ExecStart=/usr/bin/python3 -u -c "import pisurround_control as p; p.run()"
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/data/pisurround
+ProtectHome=yes
+[Install]
+WantedBy=multi-user.target

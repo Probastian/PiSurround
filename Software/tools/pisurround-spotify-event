@@ -1,0 +1,5 @@
+#!/usr/bin/python3
+"""librespot ruft das bei jedem Ereignis auf. Reicht den Titel an die Steuerung weiter."""
+import json, os, socket
+keys = ("PLAYER_EVENT", "NAME", "ARTISTS", "ALBUM", "SHOW_NAME")
+socket.socket(socket.AF_INET, socket.SOCK_DGRAM).sendto(json.dumps({k: os.environ.get(k, "")[:1000] for k in keys}).encode(), ("127.0.0.1", 5555))

@@ -1,0 +1,14 @@
+#!/bin/sh
+# Einstellungen liegen auf einer eigenen kleinen Partition, das System selbst ist nur lesbar.
+# Reihenfolge bei Schäden: einhängen, reparieren, neu anlegen, notfalls nur im Speicher weiterlaufen. Ton gibt es immer.
+PATH=/usr/sbin:/usr/bin; r=$(readlink "/sys/dev/block/$(mountpoint -d /)"); r=${r##*/}; dev=/dev/${r%2}3
+on() { mount -t ext4 -o rw,noatime,nosuid,nodev,noexec "$dev" /data 2>/dev/null; }
+on || { echo "Datenpartition wird repariert"; e2fsck -y "$dev" >/dev/null 2>&1; on; } || { echo "Datenpartition wird neu angelegt"; mke2fs -q -F -t ext4 -L daten "$dev" && on; } \
+  || { echo "Datenpartition fehlt, Einstellungen gelten nur bis zum Ausschalten"; mount -t tmpfs -o size=16m,mode=0755 tmpfs /data; }
+[ -e /data/net/reset ] && { find /data -mindepth 1 -maxdepth 1 ! -name lost+found -exec rm -rf {} +; echo "Auf Werkseinstellungen zurückgesetzt"; }
+if [ ! -d /data/pisurround ]; then
+  mkdir -p /data/net /data/bluetooth /data/ssh /data/timesync /data/pisurround
+  chmod 711 /data/net; chmod 700 /data/bluetooth /data/ssh; chown systemd-timesync: /data/timesync; chown pisurround: /data/pisurround
+  ln -s /usr/share/zoneinfo/Europe/Berlin /data/net/localtime; sync -f /data
+fi
+exit 0

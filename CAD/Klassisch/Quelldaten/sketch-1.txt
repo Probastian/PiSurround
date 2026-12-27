@@ -1,0 +1,12 @@
+part case
+box -100 -96 0 100 80 46 round 14
+part screen
+box -40 -97 11.5 40 -95 34.5 round 2
+part menu
+rod -78 -96 23 -78 -115 23 30
+part volume
+rod 78 -96 23 78 -115 23 30
+part ir
+rod 57 -95 23 57 -97 23 6
+did Display und zweiter Knopf
+doing all Neue Front entwerfen

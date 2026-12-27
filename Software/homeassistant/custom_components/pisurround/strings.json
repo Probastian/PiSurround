@@ -1,0 +1,112 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Connect PiSurround",
+        "description": "Enter the address you use to open the web interface.",
+        "data": {
+          "host": "Address",
+          "port": "Port"
+        },
+        "data_description": {
+          "host": "Name or IP of the Raspberry Pi, for example pisurround.local",
+          "port": "Usually 8080"
+        }
+      },
+      "reconfigure": {
+        "title": "Change address",
+        "description": "Only needed if the Pi has a new address.",
+        "data": {
+          "host": "Address",
+          "port": "Port"
+        },
+        "data_description": {
+          "host": "Name or IP of the Raspberry Pi, for example pisurround.local",
+          "port": "Usually 8080"
+        }
+      },
+      "confirm": {
+        "title": "PiSurround found",
+        "description": "Add {name} at {host}?"
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot connect. Is the Pi running, and does its web interface open at this address?"
+    },
+    "abort": {
+      "already_configured": "This device is already set up.",
+      "cannot_connect": "Cannot connect. Is the Pi running, and does its web interface open at this address?",
+      "wrong_device": "A different PiSurround device answers at this address.",
+      "reconfigure_successful": "Address changed."
+    }
+  },
+  "entity": {
+    "select": {
+      "upmix": {
+        "name": "Stereo distribution",
+        "state": {
+          "stereo": "Front only",
+          "matrix": "Surround",
+          "all": "All speakers"
+        }
+      },
+      "night": {
+        "name": "Night mode",
+        "state": {
+          "off": "Off",
+          "low": "Low",
+          "medium": "Medium",
+          "high": "High"
+        }
+      }
+    },
+    "number": {
+      "center_level": {
+        "name": "Center level"
+      },
+      "subwoofer_level": {
+        "name": "Subwoofer level"
+      },
+      "rear_level": {
+        "name": "Rear level"
+      },
+      "dialog": {
+        "name": "Dialog boost"
+      },
+      "bass": {
+        "name": "Bass"
+      },
+      "treble": {
+        "name": "Treble"
+      }
+    },
+    "sensor": {
+      "tv_format": {
+        "name": "TV audio format",
+        "state": {
+          "none": "No signal",
+          "checking": "Checking",
+          "pcm": "Stereo (PCM)",
+          "dolby_digital": "Dolby Digital",
+          "dts": "DTS",
+          "unsupported": "Not supported",
+          "suspect": "Corrupted"
+        }
+      }
+    },
+    "binary_sensor": {
+      "sound_card": {
+        "name": "Sound card"
+      }
+    }
+  },
+  "exceptions": {
+    "unreachable": {
+      "message": "PiSurround is unreachable: {error}"
+    },
+    "rejected": {
+      "message": "PiSurround rejected the value: {error}"
+    }
+  }
+}

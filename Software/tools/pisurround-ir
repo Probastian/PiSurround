@@ -1,0 +1,7 @@
+#!/bin/sh
+# Alle Fernbedienungsprotokolle am GPIO-Empfänger erlauben. Geht auch ohne ir-keytable direkt über den Kernel
+for r in /sys/class/rc/rc*; do
+  grep -qs gpio_ir "$r/uevent" "$r/device/uevent" || continue
+  if command -v ir-keytable >/dev/null; then ir-keytable -q -s "${r##*/}" -p all
+  else for p in $(tr -d '[]' < "$r/protocols"); do case $p in lirc|none) ;; *) echo "+$p" > "$r/protocols";; esac; done; fi
+done 2>/dev/null; exit 0

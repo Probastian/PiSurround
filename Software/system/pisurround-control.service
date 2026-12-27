@@ -1,0 +1,21 @@
+[Unit]
+Description=PiSurround Steuerung (Web, Home Assistant, Knopf, IR)
+Wants=pisurround-engine.service network-online.target
+After=pisurround-engine.service network-online.target
+[Service]
+User=pisurround
+SupplementaryGroups=input spi gpio bluetooth
+StateDirectory=pisurround
+RuntimeDirectory=pisurround-control
+WorkingDirectory=/run/pisurround-control
+EnvironmentFile=-/etc/default/pisurround
+Environment=PYTHONPATH=/opt/pisurround/lib LG_WD=/run/pisurround-control
+ExecStartPre=+-/usr/local/bin/pisurround-ir
+ExecStart=/usr/bin/python3 -u /opt/pisurround/control/pisurround_control.py
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+[Install]
+WantedBy=multi-user.target

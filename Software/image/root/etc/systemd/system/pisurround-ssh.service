@@ -1,0 +1,9 @@
+[Unit]
+Description=SSH, nur mit Schlüssel von der Boot-Partition
+After=pisurround-control.service pisurround-net.service
+[Service]
+RuntimeDirectory=pisurround-ssh
+RuntimeDirectoryMode=0700
+ExecStart=/usr/local/lib/pisurround/ssh
+[Install]
+WantedBy=multi-user.target

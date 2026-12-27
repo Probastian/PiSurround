@@ -1,0 +1,10 @@
+#!/bin/sh
+# SSH gibt es nur, wenn auf der Boot-Partition eine Datei "authorized_keys" mit deinem öffentlichen Schlüssel liegt. Nie mit Passwort.
+PATH=/usr/sbin:/usr/bin; r=$(readlink "/sys/dev/block/$(mountpoint -d /)"); r=${r##*/}
+mount -t vfat -o ro,nosuid,nodev,noexec "/dev/${r%2}1" /boot/firmware || exit 0
+for f in authorized_keys authorized_keys.txt; do [ -s "/boot/firmware/$f" ] && tr -d '\r' < "/boot/firmware/$f" > /run/pisurround-ssh/authorized_keys && break; done
+umount /boot/firmware
+[ -s /run/pisurround-ssh/authorized_keys ] || exit 0
+chmod 600 /run/pisurround-ssh/authorized_keys; k=/data/ssh/ed25519
+[ -s $k ] || { rm -f $k; dropbearkey -t ed25519 -f $k >/dev/null 2>&1; }
+exec dropbear -F -E -s -j -k -r $k -p 22

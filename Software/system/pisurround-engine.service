@@ -1,0 +1,20 @@
+[Unit]
+Description=PiSurround Audio-Engine
+After=sound.target
+StartLimitIntervalSec=0
+[Service]
+User=pisurround
+SupplementaryGroups=audio
+EnvironmentFile=/etc/default/pisurround
+RuntimeDirectory=pisurround
+ExecStartPre=-/usr/local/bin/pisurround-mixer ${CARD}
+ExecStart=/usr/local/bin/pisurroundd -i hw:CARD=${CARD},DEV=0 -o hw:CARD=${CARD},DEV=0 $ENGINE_OPTS
+LimitRTPRIO=75
+LimitMEMLOCK=infinity
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+[Install]
+WantedBy=multi-user.target

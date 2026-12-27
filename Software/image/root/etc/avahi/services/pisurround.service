@@ -1,0 +1,3 @@
+<?xml version="1.0" standalone="no"?>
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<service-group><name>PiSurround</name><service><type>_pisurround._tcp</type><port>8080</port></service></service-group>

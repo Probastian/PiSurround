@@ -1,0 +1,6 @@
+[Unit]
+Description=Wartet auf: Bluetooth-Kopplung vom Gerät aus öffnen
+[Path]
+PathExists=/run/pisurround-control/pair
+[Install]
+WantedBy=multi-user.target

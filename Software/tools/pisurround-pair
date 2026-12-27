@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Bluetooth zwei Minuten lang zum Koppeln öffnen, danach wieder schließen
+[ "$(id -u)" = 0 ] || exec sudo "$0"
+trap 'bluetoothctl discoverable off >/dev/null; bluetoothctl pairable off >/dev/null; kill $A 2>/dev/null' EXIT
+bluetoothctl power on >/dev/null; bluetoothctl pairable on >/dev/null; bluetoothctl discoverable on >/dev/null
+bt-agent -c NoInputNoOutput & A=$!
+echo "Jetzt am Handy '$(hostname)' auswählen. Schließt in 2 Minuten."; sleep 120

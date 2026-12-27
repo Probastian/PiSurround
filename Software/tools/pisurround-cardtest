@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Prüft, ob die Soundkarte Dolby Digital unverändert vom optischen Eingang liefert.
+# Gibt absichtlich keinen Ton aus.
+set -euo pipefail
+SEC=${1:-10}
+CARD=${2:-}
+if [ -z "$CARD" ]; then
+  for u in /proc/asound/card*/usbid; do [ -e "$u" ] && grep -q '^0d8c:0102' "$u" && CARD=$(cat "$(dirname "$u")/id") && break; done || true
+fi
+[ -n "$CARD" ] || { echo "Keine CM6206-Karte (0d8c:0102) gefunden. Vorhandene Karten:"; cat /proc/asound/cards; echo "Aufruf mit Kartenname: pisurround-cardtest 10 NAME"; exit 1; }
+echo "Karte: $CARD"
+pisurround-mixer "$CARD"
+RAW=$(mktemp /tmp/spdif.XXXXXX); trap 'rm -f "$RAW" "$RAW.f32"' EXIT
+echo "Nehme $SEC Sekunden auf. Am TV jetzt etwas mit Dolby Digital abspielen …"
+arecord -q -D "hw:CARD=$CARD,DEV=0" -f S16_LE -r 48000 -c 2 -t raw -d "$SEC" "$RAW" || { echo "Aufnahme fehlgeschlagen. Läuft pisurround noch? sudo systemctl stop pisurround-engine"; exit 1; }
+LOG=$(pisurround-offline decode "$RAW" "$RAW.f32" 2>&1); echo "$LOG"
+PEAK=$(python3 - "$RAW" <<'P'
+import sys, array
+a = array.array("h"); a.frombytes(open(sys.argv[1], "rb").read()); print(max(map(abs, a), default=0))
+P
+)
+B=$(sed -n 's/.*bursts=\([0-9]*\).*/\1/p' <<<"$LOG"); E=$(sed -n 's/.*errors=\([0-9]*\).*/\1/p' <<<"$LOG")
+if [ "$B" -gt 20 ] && [ "$E" -le 1 ]; then echo "ERGEBNIS: GUT. $B Blöcke dekodiert. Die Karte ist geeignet."
+elif [ "$B" -gt 0 ]; then echo "ERGEBNIS: FEHLERHAFT. $E Fehler bei $B Blöcken. Anderes Kabel oder anderen USB-Port testen."; exit 2
+elif [ "$PEAK" -eq 0 ]; then echo "ERGEBNIS: KEIN SIGNAL. Optisches Kabel im Eingang (IN)? TV-Digitalausgang an?"; exit 3
+elif grep -q suspect <<<"$LOG"; then echo "ERGEBNIS: UNGEEIGNET. Es kommen Daten an, aber verändert. Karte zurückgeben."; exit 4
+else echo "ERGEBNIS: NUR STEREO (PCM). Am TV 'Dolby Digital' oder 'Bitstream' einstellen und wiederholen."; exit 5; fi

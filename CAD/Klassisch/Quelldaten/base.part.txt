@@ -1,0 +1,132 @@
+partdown 3
+part "Unterteil" {
+  material "PETG"
+  color "#d6d3cb"
+  made by print(walls: 3, infill: 20, supports: false)
+  or made by print(process: "SLS"), material "PA12"
+
+  param wall = 2.8 mm in 2.4..3.6 mm "Wandstärke"
+  param floor_t = 3 mm in 2.4..4 mm "Bodenstärke"
+  param well_d = 12 mm in 9..12 mm "Loch um jede Klinkenbuchse"
+  param encoder_d = 7.4 mm in 6.5..9 mm "Loch für Drehgeber"
+  param post_h = 6 mm in 4..10 mm "Höhe der Pi-Sockel"
+  use card = part("sound_board.part")
+  // why: Rückseite und linke Wand bleiben, wo sie waren; gewachsen ist der Kasten nach vorn, rechts und oben.
+  let w = 204 mm
+  let d = 176 mm
+  let h = 44 mm
+  let x0 = 10 mm
+  let y0 = -8 mm
+  let back_y = 80 mm
+  let front_y = 96 mm
+  let front_z = 25 mm
+  let knob_x = 80 mm
+  // Halbe Breite und Unterkante des Blendenausschnitts, außen gemessen.
+  let bay_w = 62 mm
+  let bay_z = floor_t + 3.5 mm
+  let corner = 14 mm
+  let cxl = -83 mm
+  let cxr = 103 mm
+  let cyb = 71 mm
+  let cyf = -87 mm
+  // Mitte der Buchsenreihe, Platinenkante und Platinenhöhe.
+  let jack_x = 29.5 mm
+  let edge_y = 74.9 mm
+  let rest_h = 5 mm
+  let jack_z = floor_t + rest_h + card.board_t + card.axis_h
+
+  // Der Kasten mit weich gerundeten Ecken.
+  sketch plan on xy { outline = rect(w, d, center: [x0, y0], corner: corner) }
+  body = extrude(plan, h)
+  // Fase am Druckbett gegen Elefantenfuß, lässt den Kasten schweben.
+  foot_edge = chamfer(edges(body.bottom, body.sides), 1.5 mm)
+  // Schattenfuge zum Deckel.
+  seam_edge = chamfer(edges(body.top, body.sides), 0.6 mm)
+  // Innenraum.
+  sketch inner_plan on body.top { inner = rect(w - 2 * wall, d - 2 * wall, center: [x0, y0], corner: corner - wall) }
+  inner = cut(inner_plan, depth: h - floor_t)
+
+  // Vier Schraubsäulen; die Schrauben kommen unsichtbar von unten.
+  sketch column_plan on xy(floor_t - 0.5 mm) { columns = repeat(circle(d: 10 mm), at: [[cxl, cyf], [cxr, cyf], [cxr, cyb], [cxl, cyb]]) }
+  columns = extrude(column_plan, 31.7 mm)
+  screw_holes = hole(body.bottom, at: [[cxl, -cyf], [cxr, -cyf], [cxr, -cyb], [cxl, -cyb]], d: 3.4 mm, counterbore_d: 6.6 mm, counterbore_depth: 23 mm)
+
+  // why: nur das gemeinsame Lochbild 58 x 49 von Pi 3B, 3B+ und 4B.
+  sketch post_plan on xy(floor_t - 0.5 mm) { posts = repeat(circle(d: 6.6 mm), at: [[-82 mm, 60.5 mm], [-33 mm, 60.5 mm], [-33 mm, 2.5 mm], [-82 mm, 2.5 mm]]) }
+  posts = extrude(post_plan, post_h + 0.5 mm)
+  post_pilots = hole(posts.top.near([-33 mm, 2.5 mm, 9 mm]), at: [[-82 mm, 60.5 mm], [-33 mm, 60.5 mm], [-33 mm, 2.5 mm], [-82 mm, 2.5 mm]], d: 2.1 mm, depth: post_h + 0.5 mm)
+  // Zuluft unter dem Pi.
+  sketch intake_plan on xy { slots = repeat(slot(from: [-75 mm, 0], to: [-45 mm, 0], width: 2.4 mm), at: row(from: [0, 11 mm], to: [0, 44 mm], count: 8)) }
+  intake = cut(intake_plan)
+
+  // Auflagen unter den Platinenecken an der Rückwand.
+  sketch pad_rest_plan on xy(floor_t - 0.5 mm) { rests = rect(7 mm, 7 mm, center: [74 mm, 71.4 mm]) + rect(8 mm, 7 mm, center: [-19 mm, 71.4 mm]) }
+  rests = extrude(pad_rest_plan, rest_h + 0.5 mm)
+  // Pfeiler unter der hinteren Kante, darauf sitzen die zwei Klemmen.
+  sketch clip_post_plan on xy(floor_t - 0.5 mm) { clip_posts = repeat(rect(9 mm, 17 mm, center: [0, edge_y - card.board_d - 6.5 mm]), at: [[51 mm, 0], [19 mm, 0]]) }
+  clip_posts = extrude(clip_post_plan, rest_h + 0.5 mm)
+  clip_pilots = hole(clip_posts.top.near([51 mm, 12 mm, 8 mm]), at: [[51 mm, edge_y - card.board_d - 8.7 mm], [19 mm, edge_y - card.board_d - 8.7 mm]], d: 2.6 mm, depth: 7 mm)
+  // Lichtblende zum Pi: die Lüftungsschlitze sollen die LED der Karte nicht zeigen.
+  sketch baffle_plan on xy(floor_t - 0.5 mm) { baffle = rect(2 mm, 72 mm, center: [-24.6 mm, 41.7 mm]) }
+  baffle = extrude(baffle_plan, 36.5 mm)
+  // Zwei Führungen, die Buchsenplatte wird von oben eingeschoben.
+  sketch guide_plan on xy(floor_t - 0.5 mm) { guides = rect(5.2 mm, 4 mm, center: [-22.8 mm, 72.8 mm]) + rect(4 mm, 4 mm, center: [77.2 mm, 72.8 mm]) }
+  guides = extrude(guide_plan, 31.5 mm)
+
+  // Runde Öffnungen, damit die Steckergehäuse ganz an die Buchsen kommen.
+  jack_wells = hole(body.back, at: [[-66.2 mm, jack_z], [-52.1 mm, jack_z], [-38.1 mm, jack_z], [-21.6 mm, jack_z], [-7.5 mm, jack_z], [6.7 mm, jack_z]], d: well_d, depth: wall + 0.1 mm)
+  sketch jack_text on body.back {
+    t1 = text("KOPFH", height: 2.6 mm, font: bold, at: [-66.2 mm, 26.5 mm], align: center)
+    t2 = text("LINE", height: 2.6 mm, font: bold, at: [-52.1 mm, 26.5 mm], align: center)
+    t3 = text("FRONT", height: 2.9 mm, font: bold, at: [-38.1 mm, 26 mm], align: center)
+    t4 = text("REAR", height: 2.9 mm, font: bold, at: [-21.6 mm, 26 mm], align: center)
+    t5 = text("C/SW", height: 2.9 mm, font: bold, at: [-7.5 mm, 26 mm], align: center)
+    t6 = text("BACK", height: 2.6 mm, font: bold, at: [6.7 mm, 26.5 mm], align: center)
+  }
+  jack_labels = cut(jack_text, depth: 0.6 mm)
+
+  // Durchlass für das optische Kabel, oben offen, damit der Stecker nur eingelegt wird.
+  sketch notch_plan on xz(-(back_y - wall - 2 mm)) { notch = rect(14 mm, 30 mm, center: [-70 mm, 39 mm], corner: 2 mm) }
+  notch = cut(notch_plan, depth: wall + 4 mm)
+  // Steg zur Zugentlastung, neben dem SD-Schacht des Pi.
+  sketch tie_plan on xy(floor_t - 0.5 mm) { bar = rect(9 mm, 4 mm, center: [-72.5 mm, 73 mm], corner: 1 mm) }
+  tie_bar = extrude(tie_plan, 21 mm)
+  sketch tie_hole_plan on tie_bar.front { tie = rect(4.2 mm, 3 mm, center: [-72.5 mm, 17 mm], corner: 0.6 mm) }
+  tie_hole = cut(tie_hole_plan, depth: 4 mm)
+  // Netzstecker von außen direkt in den Pi; Lage passt zu USB-C und Micro-USB.
+  sketch power_plan on body.left { power = rect(16 mm, 11 mm, center: [-53 mm, 12.6 mm], corner: 2 mm) }
+  power = cut(power_plan, depth: wall + 0.5 mm)
+
+  // Drehgeber: links Menü und Quelle, rechts Lautstärke.
+  encoder_holes = hole(body.front, at: [[x0 - knob_x, front_z], [x0 + knob_x, front_z]], d: encoder_d, depth: wall + 1 mm)
+
+  // Ausschnitt für die Displayblende, nach innen um 45 Grad breiter, oben offen.
+  // why: die Blende wird flach gedruckt; ein Fenster direkt in der Wand bräuchte Stützen.
+  sketch bay_out on xz(front_y + 0.5 mm) { outline = rect(2 * (bay_w - 0.5 mm), 60 mm, center: [x0, bay_z - 0.5 mm + 30 mm]) }
+  sketch bay_in on xz(front_y - wall - 0.5 mm) { outline = rect(2 * (bay_w + wall + 0.5 mm), 60 mm + 2 * wall + 2 mm, center: [x0, bay_z - wall - 0.5 mm + 30 mm + wall + 1 mm]) }
+  bay = cut(loft: [bay_out, bay_in])
+  // Führungen hinter der Blende, sie wird von oben eingeschoben.
+  sketch bay_guide_plan on xy(floor_t - 0.5 mm) {
+    left_guide = rect(6.5 mm, 3.6 mm, center: [x0 - 65.25 mm, wall - front_y + 2.05 mm]) + rect(3.2 mm, 5 mm, center: [x0 - bay_w - wall - 2.1 mm, wall - front_y + 1.35 mm])
+    right_guide = rect(6.5 mm, 3.6 mm, center: [x0 + 65.25 mm, wall - front_y + 2.05 mm]) + rect(3.2 mm, 5 mm, center: [x0 + bay_w + wall + 2.1 mm, wall - front_y + 1.35 mm])
+  }
+  bay_guides = extrude(bay_guide_plan, h - 7 mm)
+  sketch bay_sill_plan on xy(floor_t - 0.5 mm) { sill = rect(124 mm, 3 mm, center: [x0, wall - front_y + 1.75 mm]) }
+  bay_sill = extrude(bay_sill_plan, 3.5 mm)
+
+  // Flache Mulden zeigen, wohin die Klebefüße kommen.
+  sketch pad_plan on body.bottom { pads = repeat(circle(d: 13 mm), at: grid(center: [x0, -y0], count: [2, 2], step: [156 mm, 132 mm])) }
+  pads = cut(pad_plan, depth: 0.5 mm)
+
+  frame o = place(origin: [0, 0, 0], z: [0, 0, 1])
+  frame knob_seat = place(body.front, at: [x0 + knob_x, front_z])
+  frame menu_seat = place(body.front, at: [x0 - knob_x, front_z])
+  frame panel_seat = place(origin: [x0, -front_y, front_z], z: [0, 0, 1])
+  frame pi_seat = place(origin: [-57.5 mm, 21.5 mm, floor_t + post_h], z: [0, 0, 1], x: [-1, 0, 0])
+  frame card_seat = place(origin: [jack_x, edge_y, floor_t + rest_h], z: [0, 0, 1])
+  frame plate_seat = place(origin: [jack_x, back_y - wall, floor_t], z: [0, 0, 1])
+  frame clip_seats = place(clip_posts.top.near([51 mm, 12 mm, 8 mm]), at: [[51 mm, edge_y - card.board_d], [19 mm, edge_y - card.board_d]])
+  frame feet_at = place(pads.floor.near([88 mm, 58 mm, 0.5 mm]), at: grid(center: [x0, -y0], count: [2, 2], step: [156 mm, 132 mm]))
+  frame screw_seats = axis(screw_holes, at: body.bottom)
+  frame print_bed = place(body.bottom, at: [x0, -y0])
+}
