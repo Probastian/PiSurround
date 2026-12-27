@@ -15,7 +15,7 @@ case $(cd "$(dirname "$KEEP")" && pwd)/ in "$(git rev-parse --show-toplevel)"/*)
 
 if [ $KIND = update ]; then
   command -v gh >/dev/null || stop "The GitHub command line tool is missing: brew install gh, then gh auth login"
-  REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner); echo "Repository: $REPO"
+  export GH_HOST=github.com; REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner); echo "Repository: $REPO"
   # The secret belongs into an environment that only the main branch may use. GitHub offers that for public repos, and for private ones with a paid plan
   if gh api -X PUT "repos/$REPO/environments/$ENVIRONMENT" --input - >/dev/null <<<'{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}'; then
     names=$(gh api "repos/$REPO/environments/$ENVIRONMENT/deployment-branch-policies" -q '.branch_policies[].name')
