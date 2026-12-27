@@ -11,7 +11,7 @@ movers:(a,b,sel)=>MIRROR[a]===b?[a,b]:b==="me"?[a]:a==="me"?[b]:sel===a?[a]:[b],
 place(r,a,b,d,sel){const m=GEO.movers(a,b,sel),still=m[0]===a?b:a,p=GEO.at(r,still),q=GEO.at(r,m[0]);let ux=q[0]-p[0],uy=q[1]-p[1],l=Math.hypot(ux,uy);if(l<.01){ux=0;uy=-1;l=1}ux/=l;uy/=l;const both=m.length===2,c=[(p[0]+q[0])/2,(p[1]+q[1])/2];
 const pos=d=>both?{[m[0]]:[c[0]+ux*d/2,c[1]+uy*d/2],[m[1]]:[c[0]-ux*d/2,c[1]-uy*d/2]}:{[m[0]]:[p[0]+ux*d,p[1]+uy*d]},inside=t=>Object.values(t).every(([x,y])=>x>=-1e-6&&y>=-1e-6&&x<=r.width+1e-6&&y<=r.depth+1e-6),to=pos(d);
 let lo=0,hi=30;for(let i=0;i<40;i++){const z=(lo+hi)/2;inside(pos(z))?lo=z:hi=z}const xs=Object.values(to).map(v=>v[0]),ys=Object.values(to).map(v=>v[1]),up=v=>Math.ceil(v*10-1e-6)/10,left=up(Math.max(0,-Math.min(...xs))),top=up(Math.max(0,-Math.min(...ys))),n=structuredClone(r);
-n.width=+up(Math.max(r.width+left,Math.max(...xs)+left)).toFixed(1);n.depth=+up(Math.max(r.depth+top,Math.max(...ys)+top)).toFixed(1);Object.assign(n.speakers,to);for(const v of[n.listener,...Object.values(n.speakers)]){v[0]+=left;v[1]+=top}
+n.width=+up(Math.max(r.width+left,Math.max(...xs)+left)).toFixed(1);n.depth=+up(Math.max(r.depth+top,Math.max(...ys)+top)).toFixed(1);Object.assign(n.speakers,structuredClone(to));for(const v of[n.listener,...Object.values(n.speakers)]){v[0]+=left;v[1]+=top}
 return{to,fits:inside(to),max:Math.floor(lo*100)/100,room:n,shift:[left,top]}},
 tidy(r){r=structuredClone(r);for(const v of[r.listener,...Object.values(r.speakers)]){v[0]=+Math.max(0,Math.min(r.width,v[0])).toFixed(3);v[1]=+Math.max(0,Math.min(r.depth,v[1])).toFixed(3)}return r},
 outside:r=>[...CH,"me"].filter(k=>{const[x,y]=GEO.at(r,k);return x>r.width+1e-6||y>r.depth+1e-6}),

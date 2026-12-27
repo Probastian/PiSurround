@@ -179,6 +179,7 @@ unless the seller explicitly says otherwise.
 make -C engine && python3 -m pytest tests                 # engine and control: ffmpeg, pytest, aiohttp, numpy, openssl
 python3 tests/gallery.py display.png en                   # every screen of the small display as a picture
 python3 tests_ui/check_ui.py screenshots                  # web interface in every language: playwright with Chromium
+python3 tests_ui/check_room.py screenshots                # optional, slow: distances and measuring with a fake microphone
 python3 -m pytest -c /dev/null --rootdir=tests_ha -o asyncio_mode=auto tests_ha
 ```
 The last one needs an environment of its own with pytest-homeassistant-custom-component.
