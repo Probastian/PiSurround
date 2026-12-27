@@ -8,7 +8,8 @@ set -euo pipefail; umask 022   # Dateirechte hängen nicht davon ab, wie das Rep
 S=$(cd "$(dirname "$0")/.." && pwd); I=$S/image; CACHE=${CACHE:-/var/cache/pisurround-image}; XZ=-1; OUT=; FRESH=0
 for a in "$@"; do case $a in --release) XZ=-9e;; --fresh) FRESH=1;; -*) echo "Unbekannt: $a"; exit 2;; *) OUT=$(realpath -m "$a");; esac; done
 OUT=${OUT:-$PWD/PiSurround.img.xz}; [ "$(id -u)" = 0 ] || { echo "Bitte als root"; exit 1; }
-mkdir -p "$CACHE"; W=$(mktemp -d -p "$CACHE" bau.XXXX); trap 'c=$?; rm -rf "${W:?}"; [ $c = 0 ] || { echo "Abgebrochen (Fehler $c)."; for l in "$CACHE"/*.log; do [ -e "$l" ] && [ "$l" -nt "$CACHE/.start" ] && { echo "--- $l"; tail -n 15 "$l"; }; done; }; exit $c' EXIT; touch "$CACHE/.start"; say() { printf '%4ds  %s\n' $SECONDS "$*"; }
+mkdir -p "$CACHE"; rm -rf "${CACHE:?}"/bau.*   # Reste abgebrochener Läufe
+W=$(mktemp -d -p "$CACHE" bau.XXXX); trap 'c=$?; rm -rf "${W:?}"; [ $c = 0 ] || { echo "Abgebrochen (Fehler $c)."; for l in "$CACHE"/*.log; do [ -e "$l" ] && [ "$l" -nt "$CACHE/.start" ] && { echo "--- $l"; tail -n 15 "$l"; }; done; }; exit $c' EXIT; touch "$CACHE/.start"; say() { printf '%4ds  %s\n' $SECONDS "$*"; }
 
 # Feste Stände. Nur amtliche Quellen: Raspberry Pi (GitHub), Ubuntu, FFmpeg, librespot
 MIRROR=http://ports.ubuntu.com/ubuntu-ports; SUITE=noble
@@ -18,7 +19,7 @@ FFMPEG_TAG=n7.1.1; LIBRESPOT_TAG=v0.8.0; LIBRESPOT_REV=d36f9f1907e8cc9d68a93f8eb
 PKG=systemd,systemd-sysv,udev,dbus,systemd-timesyncd,wpasupplicant,iw,avahi-daemon,shairport-sync,bluez,bluez-tools,bluez-alsa-utils,libasound2-plugin-bluez,alsa-utils,kmod,e2fsprogs,mount,python3-aiohttp,python3-evdev,python3-paho-mqtt,python3-pil,python3-luma.oled,python3-spidev,python3-rpi-lgpio,dropbear-bin,tzdata,libsamplerate0,fonts-dejavu-core
 
 need() { local m=(); for p in "$@"; do dpkg -s "$p" >/dev/null 2>&1 || m+=("$p"); done; [ ${#m[@]} = 0 ] || { apt-get update -q; apt-get install -y -q "${m[@]}"; }; }
-need mmdebstrap gcc-aarch64-linux-gnu make pkg-config git dosfstools mtools e2fsprogs fdisk xz-utils kmod python3 ca-certificates systemd >/dev/null
+need mmdebstrap gcc libc6-dev gcc-aarch64-linux-gnu make pkg-config git dosfstools mtools e2fsprogs fdisk xz-utils kmod python3 ca-certificates systemd >/dev/null
 # Auf ARM64 (Apple-Chip, Pi) laufen die Pi-Programme direkt, sonst über qemu
 if [ "$(uname -m)" = aarch64 ]; then NATIVE=1; HOW="läuft ohne Emulation"; else NATIVE=0; HOW="dauert, läuft unter Emulation"; need qemu-user-static binfmt-support >/dev/null; fi
 if [ $NATIVE = 0 ] && [ ! -e /proc/sys/fs/binfmt_misc/qemu-aarch64 ]; then

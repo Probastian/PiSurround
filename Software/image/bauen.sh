@@ -9,7 +9,7 @@ set -euo pipefail
 S=$(cd "$(dirname "$0")/.." && pwd); OUT=$(cd "$S/.." && pwd)/build; VOL=pisurround-image; MIN=3500
 args=(); for a in "$@"; do case $a in
   --release|--fresh) args+=("$a");;
-  --clean) docker volume rm "$VOL"; exit;;
+  --clean) docker volume rm "$VOL"; docker image rm pisurround-image-builder; exit;;
   *) sed -n '2,7s/^# \{0,1\}//p' "$0"; exit 2;; esac; done
 
 command -v docker >/dev/null || { echo "Docker fehlt. Zum Beispiel: brew install colima docker"; exit 1; }
@@ -24,9 +24,10 @@ if [ "$mem" -lt $MIN ] && [ -z "${FORCE:-}" ]; then
 fi
 case $arch in aarch64|arm64) p=linux/arm64;; *) p=linux/amd64;; esac
 mkdir -p "$OUT"
+docker build --platform "$p" ${PISURROUND_BUILD_ARGS:-} -t pisurround-image-builder - < "$S/image/builder.Dockerfile"
 # --privileged: der Bau braucht chroot und eigene Mounts. Aus dem Repo sieht der Container nur Software (nur lesend) und build.
 docker run --rm --privileged --platform "$p" -v "$S:/quelle:ro" -v "$OUT:/ergebnis" -v "$VOL:/cache" \
-  -e CACHE=/cache -e DEBIAN_FRONTEND=noninteractive -e OWNER="$(id -u):$(id -g)" ${PISURROUND_DOCKER_ARGS:-} ubuntu:24.04 \
+  -e CACHE=/cache -e DEBIAN_FRONTEND=noninteractive -e OWNER="$(id -u):$(id -g)" ${PISURROUND_DOCKER_ARGS:-} pisurround-image-builder \
   bash -c 'bash /quelle/image/build.sh "$@" /ergebnis/PiSurround.img.xz && chown "$OWNER" /ergebnis/PiSurround.img.xz*' -- ${args[@]+"${args[@]}"}
 echo; echo "Fertig: $OUT/PiSurround.img.xz"
 echo "Mit dem Raspberry Pi Imager schreiben (Eigenes Image). Die Frage nach Anpassungen mit Nein beantworten."
