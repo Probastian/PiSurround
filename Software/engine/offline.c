@@ -1,4 +1,5 @@
 // Test program without a sound card: raw S/PDIF data (S16LE stereo) in, 6 channel float out.
+// measure CROSSOVER OUT: the measuring signal as the engine plays it
 // Modes: decode = decoder only; full = with clock matching and DSP, drift in ppm
 #include <stdio.h>
 #include <stdlib.h>
@@ -6,6 +7,7 @@
 #include "iec61937.h"
 #include "asrc.h"
 #include "dsp.h"
+#include "sweep.h"
 static FILE *fo; static asrc q; static iec_dec *d; static int full, mode, period = 128;
 static void cb(void *u, const float *f, int n, int m) { (void)u;
     if (!full) { fwrite(f, sizeof(float)*NCH, n, fo); return; }
@@ -14,6 +16,12 @@ static void cb(void *u, const float *f, int n, int m) { (void)u;
     asrc_push(&q, f, n, m); }
 int main(int c, char **v) {
     if (c < 4) return 2;
+    if (!strcmp(v[1], "measure")) {
+        static dsp_state s; dsp_params p; dsp_defaults(&p); p.max_db = 0; p.meas_db = MS_MAX_DB; p.xover_hz = atof(v[2]); dsp_init(&s, &p); p.meas_id = 1; dsp_apply(&s, &p);
+        static float z[NCH*128], o[NCH*128]; static unsigned char m[128]; fo = fopen(v[3], "wb"); if (!fo) return 2;
+        while (s.mpos >= 0) { dsp_process(&s, z, m, o, 128); fwrite(o, sizeof o, 1, fo); }
+        fclose(fo); return 0;
+    }
     full = !strcmp(v[1], "full"); FILE *fi = fopen(v[2], "rb"); fo = fopen(v[3], "wb"); if (!fi || !fo) return 2;
     double ppm = c > 4 ? atof(v[4]) : 0; asrc_init(&q, 192); d = iec_new(cb, NULL);
     static dsp_state s; dsp_params p; dsp_defaults(&p); p.volume_db = p.max_db = 0; p.xover_hz = 0; p.lfe_db = 0; if (c > 5) p.upmix = atoi(v[5]);

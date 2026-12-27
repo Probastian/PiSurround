@@ -10,6 +10,7 @@ __pycache__/
 # Compiled files
 /Software/engine/pisurroundd
 /Software/engine/pisurround-offline
+/Software/engine/pisurround-analyze
 *.o
 *.so
 

@@ -21,6 +21,7 @@
 #include "iec61937.h"
 #include "asrc.h"
 #include "dsp.h"
+#include "sweep.h"
 
 #define NSRC 4
 static const char *SRC[NSRC] = {"tv", "airplay", "spotify", "bluetooth"};
@@ -35,6 +36,7 @@ static _Atomic int quit_, want_src = -1, cur_src = 0, out_open;
 static _Atomic unsigned long out_xruns; static _Atomic int src_active[NSRC];
 static pthread_mutex_t plock = PTHREAD_MUTEX_INITIALIZER;
 static dsp_params params; static _Atomic int dirty = 1;
+static int meas_by = -1, meas_n;                   // connection that started the measuring signal
 static float src_trim[NSRC], lipsync;          // belong to the source, not to the sound profile
 static dsp_state dsp;
 
@@ -177,7 +179,8 @@ static void *play_thread(void *arg) {
 static int chan(const char *s) { for (int c = 0; c < NCH; c++) if (!strcasecmp(s, CHN[c])) return c; return -1; }
 static int in(float v, float a, float b) { return isfinite(v) && v >= a && v <= b; }
 // Text protocol, one line per command
-static int command(char *line, char *rep, size_t cap) {
+static void meas_stop(void) { pthread_mutex_lock(&plock); params.meas_id = 0; dirty = 1; meas_by = -1; pthread_mutex_unlock(&plock); }
+static int command(char *line, char *rep, size_t cap, int who) {
     char k[24] = "", a[24] = ""; float v = 0, x = 0, y = 0, z = 0; int n = 0;
     if (sscanf(line, "%23s", k) != 1) return snprintf(rep, cap, "{\"ok\":false}\n");
     if (!strcmp(k, "status")) {
@@ -189,6 +192,16 @@ static int command(char *line, char *rep, size_t cap) {
             20*log10f(dsp.reduction > 1e-4f ? dsp.reduction : 1e-4f), dsp.comp_db, params.volume_db);
         for (int c = 0; c < NCH; c++) l += snprintf(rep+l, cap-l, "%s\"%s\":%.1f", c?",":"", CHN[c], 20*log10f(dsp.peak[c] > 1e-5f ? dsp.peak[c] : 1e-5f));
         return l + snprintf(rep+l, cap-l, "},\"map\":[%d,%d,%d,%d,%d,%d]}\n", map[0],map[1],map[2],map[3],map[4],map[5]);
+    }
+    if (!strcmp(k, "measure")) {   // belongs to the connection that starts it and ends with it
+        int pos = dsp.mpos, wait = params.meas_id && params.meas_id != dsp.p.meas_id, run = wait || pos >= 0;
+        if (sscanf(line, "%*s %23s %f", a, &v) == 2 && !strcmp(a, "start") && in(v, -70, MS_MAX_DB)) {
+            if (who < 0 || run || !out_open) return snprintf(rep, cap, "{\"ok\":false,\"error\":\"%s\"}\n", run ? "busy" : "output");
+            pthread_mutex_lock(&plock); params.meas_id = ++meas_n; params.meas_db = v; params.test_ch = -1; meas_by = who; dirty = 1; pthread_mutex_unlock(&plock); run = 1; pos = 0;
+        } else if (!strcmp(a, "stop")) meas_stop(); else if (*a) return snprintf(rep, cap, "{\"ok\":false,\"error\":\"command\"}\n");
+        float t = pos < 0 || wait ? 0 : pos / 48000.f; int n1 = (int)((t - MS_LEAD) / MS_SLOT);
+        return snprintf(rep, cap, "{\"ok\":true,\"running\":%s,\"pos\":%.2f,\"total\":%.2f,\"channel\":%s%s%s,\"xruns\":%lu,\"out_open\":%s}\n", run ? "true" : "false", t, MS_LEN,
+            run && t >= MS_LEAD && n1 < MS_N ? "\"" : "", run && t >= MS_LEAD && n1 < MS_N ? CHN[MS_CH[n1]] : "null", run && t >= MS_LEAD && n1 < MS_N ? "\"" : "", out_xruns, out_open ? "true" : "false");
     }
     if (!strcmp(k, "source")) {
         sscanf(line, "%*s %23s", a); int s = -2;
@@ -211,6 +224,9 @@ static int command(char *line, char *rep, size_t cap) {
     else if (!strcmp(k, "polarity") && sscanf(line, "%*s %23s %d", a, &n) == 2 && (c = chan(a)) >= 0) p.polarity[c] = n < 0 ? -1 : 1;
     else if (!strcmp(k, "eq") && (n2 = 0, sscanf(line, "%*s %23s %d %d %f %f %f %d", a, &b, &n, &x, &y, &z, &n2)) >= 6 && n2 >= 0 && n2 <= 2 && (c = chan(a)) >= 0 && b >= 0 && b < NEQ && in(x,20,20000) && in(y,-15,12) && in(z,.2f,10))
         p.eq[c][b] = (eq_band){ !!n, x, y, z, n2 };
+    else if (!strcmp(k, "corr") && sscanf(line, "%*s %23s %d %d %f %f %f", a, &b, &n, &x, &y, &z) == 6 && (c = chan(a)) >= 0 && b >= 0 && b < NCORR && in(x,20,1000) && in(y,-12,0) && in(z,.3f,12))
+        p.corr[c][b] = (eq_band){ !!n, x, y, z, 0 };          // cuts only, a dip in the room can't be filled up
+    else if (!strcmp(k, "corroff") && sscanf(line, "%*s %d", &n) == 1) p.corr_off = !!n;
     else if (!strcmp(k, "bass") && sscanf(line, "%*s %f", &v) == 1 && in(v, -10, 10)) p.bass_db = v;
     else if (!strcmp(k, "treble") && sscanf(line, "%*s %f", &v) == 1 && in(v, -10, 10)) p.treble_db = v;
     else if (!strcmp(k, "dialog") && sscanf(line, "%*s %f", &v) == 1 && in(v, 0, 9)) p.dialog_db = v;
@@ -230,7 +246,7 @@ static int command(char *line, char *rep, size_t cap) {
 static void load_start(void) {
     FILE *f = start_file ? fopen(start_file, "r") : NULL; if (!f) return;
     char l[256], rep[1024]; int bad = 0;
-    while (fgets(l, sizeof l, f)) { l[strcspn(l, "\n")] = 0; if (*l && command(l, rep, sizeof rep) > 0 && strncmp(rep, "{\"ok\":true", 10)) bad++; }
+    while (fgets(l, sizeof l, f)) { l[strcspn(l, "\n")] = 0; if (*l && command(l, rep, sizeof rep, -1) > 0 && strncmp(rep, "{\"ok\":true", 10)) bad++; }
     fclose(f); if (bad) fprintf(stderr, "%s: %d lines not understood\n", start_file, bad);
 }
 static void serve(void) {
@@ -246,9 +262,9 @@ static void serve(void) {
         if (poll(pf, MAXC+1, 300) <= 0) continue;
         for (int i = 0; i < MAXC; i++) if (fd[i] >= 0 && pf[i+1].revents) {
             ssize_t r = read(fd[i], ib[i]+il[i], sizeof ib[i]-il[i]-1);
-            if (r <= 0) { close(fd[i]); fd[i] = -1; il[i] = 0; continue; }
+            if (r <= 0) { if (meas_by == i) meas_stop(); close(fd[i]); fd[i] = -1; il[i] = 0; continue; }
             il[i] += r; ib[i][il[i]] = 0; char *st = ib[i], *nl;
-            while ((nl = strchr(st, '\n'))) { *nl = 0; char rep[1024]; int n = command(st, rep, sizeof rep); if (send(fd[i], rep, n, MSG_NOSIGNAL) < 0) {} st = nl + 1; }
+            while ((nl = strchr(st, '\n'))) { *nl = 0; char rep[1024]; int n = command(st, rep, sizeof rep, i); if (send(fd[i], rep, n, MSG_NOSIGNAL) < 0) {} st = nl + 1; }
             il[i] -= st - ib[i]; memmove(ib[i], st, il[i] + 1); if (il[i] >= (int)sizeof ib[i]-1) il[i] = 0;
         }
         if (pf[0].revents & POLLIN) { int c = accept4(ls, NULL, NULL, SOCK_CLOEXEC); int k = 0; while (k < MAXC && fd[k] >= 0) k++; if (k == MAXC) close(c); else if (c >= 0) { fd[k] = c; il[k] = 0; } }

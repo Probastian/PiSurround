@@ -1,4 +1,5 @@
 #include "dsp.h"
+#include "sweep.h"
 #include <math.h>
 #include <string.h>
 #define FS 48000.0
@@ -58,13 +59,32 @@ void dsp_apply(dsp_state *s, const dsp_params *p) {
             const eq_band *e = &p->eq[c][b];
             if (e->on && memcmp(e, &s->p.eq[c][b], sizeof *e)) { if (e->type) shelf(&s->eq[c][b], e->f, e->g, fminf(e->q, 1), e->type == 2); else peaking(&s->eq[c][b], e->f, e->g, e->q); }
         }
+        for (int b = 0; b < NCORR; b++) { const eq_band *e = &p->corr[c][b]; if (e->on && memcmp(e, &s->p.corr[c][b], sizeof *e)) peaking(&s->corr[c][b], e->f, e->g, e->q); }
         int n = (int)lrintf((p->delay_ms[c] + p->lipsync_ms) * 48.f); if (n < 0) n = 0; if (n >= MAXDELAY) n = MAXDELAY - 1;
         if (n != s->dlen[c]) { if (s->dfade >= 1) memcpy(s->dold, s->dlen, sizeof s->dold); s->dlen[c] = n; s->dfade = 0; }
     }
+    if (p->meas_id && p->meas_id != s->p.meas_id) {       // never louder than the user's own limit
+        s->mamp = db(fminf(fminf(p->meas_db, p->max_db), MS_MAX_DB)); s->mgain = 1; s->mch = -1; s->mpos = 0; s->mxo = p->xover_hz; s->msub = p->subsonic_hz;
+    }
     s->p = *p; s->init = 1;
 }
+// Next sample of the measuring signal. It passes the crossover but none of the other settings.
+static float measure(dsp_state *s) {
+    const int slot = (int)(MS_SLOT * FS), i = s->mpos - (int)(MS_LEAD * FS), k = i < 0 ? -1 : i / slot; const dsp_params *p = &s->p;
+    if (k >= MS_N || (!p->meas_id && s->mgain <= 0)) { s->mpos = -1; return 0; }
+    s->mpos = s->mpos + 1; if (!p->meas_id) s->mgain -= 1.f / 960;      // stopped: gone in 20 ms, without a click
+    if (k < 0) return 0;
+    if (i % slot == 0) {
+        s->mch = MS_CH[k]; ms_range(s->mch, s->mxo, &s->mf1, &s->mf2); s->mfn = 0; memset(s->mf, 0, sizeof s->mf);
+        if (s->mxo > 0) for (; s->mfn < 2; s->mfn++) { if (s->mch == LFE) lowpass(&s->mf[s->mfn], s->mxo, M_SQRT1_2); else highpass(&s->mf[s->mfn], s->mxo, M_SQRT1_2); }
+        if (s->mch == LFE && s->msub > 0) highpass(&s->mf[s->mfn++], s->msub, M_SQRT1_2);
+    }
+    double y = ms_sweep((i % slot) / FS, s->mf1, s->mf2) * (k == MS_N - 1 ? MS_REPEAT : 1);
+    for (int b = 0; b < s->mfn; b++) y = run(&s->mf[b], y);
+    return fmaxf(-s->mamp, fminf(s->mamp, (float)y * s->mamp)) * fmaxf(s->mgain, 0);
+}
 void dsp_init(dsp_state *s, const dsp_params *p) {
-    memset(s, 0, sizeof *s); s->lim = 1; s->comp = 1; s->trim = db(p->trim_db); s->dfade = 1; s->rnd = 0x12345; dsp_apply(s, p);
+    memset(s, 0, sizeof *s); s->lim = 1; s->comp = 1; s->trim = db(p->trim_db); s->dfade = 1; s->rnd = 0x12345; s->mpos = -1; dsp_apply(s, p);
     memcpy(s->dold, s->dlen, sizeof s->dold); s->dfade = 1;
     for (int c = 0; c < NCH; c++) s->chg[c] = db(p->gain_db[c]) * p->polarity[c];
 }
@@ -76,7 +96,7 @@ static float pinknoise(dsp_state *s) {
 }
 void dsp_process(dsp_state *s, const float *in, const unsigned char *multi, float *out, int n) {
     const dsp_params *p = &s->p;
-    const float tv = target_vol(p), lfeg = db(p->lfe_db), rel = 1.f / (0.15f * FS);
+    const float tv = s->mpos >= 0 ? 0 : target_vol(p), lfeg = db(p->lfe_db), rel = 1.f / (0.15f * FS);
     float tg[NCH]; for (int c = 0; c < NCH; c++) tg[c] = db(p->gain_db[c]) * p->polarity[c];
     float mingr = 1;
     // Night mode: compress above -36 dBFS, then raise everything. No look-ahead, hence no latency.
@@ -126,6 +146,7 @@ void dsp_process(dsp_state *s, const float *in, const unsigned char *multi, floa
         if (s->dfade < 1) s->dfade += 1.f / 960;
         float pk = 0;
         for (int c = 0; c < NCH; c++) {
+            for (int b = 0; b < NCORR; b++) if (p->corr[c][b].on) { double y = run(&s->corr[c][b], x[c]); if (!p->corr_off) x[c] = y; }
             for (int b = 0; b < NEQ; b++) if (p->eq[c][b].on) { double y = run(&s->eq[c][b], x[c]); if (tone) x[c] = y; }
             s->chg[c] += (tg[c] - s->chg[c]) * .002f;
             s->dl[c][s->dpos] = (float)x[c] * s->chg[c] * s->vol;
@@ -139,7 +160,8 @@ void dsp_process(dsp_state *s, const float *in, const unsigned char *multi, floa
         float want = pk > .95f ? .95f / pk : 1;
         if (want < s->lim) s->lim = want; else s->lim += (want - s->lim) * rel;
         if (s->lim < mingr) mingr = s->lim;
-        for (int c = 0; c < NCH; c++) { out[c] *= s->lim; float a = fabsf(out[c]); s->peak[c] = a > s->peak[c] ? a : s->peak[c] * .9998f; }
+        float m = s->mpos >= 0 ? measure(s) : 0;
+        for (int c = 0; c < NCH; c++) { out[c] *= s->lim; if (m != 0 && c == s->mch) out[c] = m; float a = fabsf(out[c]); s->peak[c] = a > s->peak[c] ? a : s->peak[c] * .9998f; }
     }
     s->reduction = mingr; s->comp_db = 20 * log10f(s->comp > 1e-6f ? s->comp : 1e-6f);
 }

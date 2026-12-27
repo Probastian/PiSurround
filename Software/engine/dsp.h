@@ -3,6 +3,7 @@
 #include "iec61937.h"
 #define MAXDELAY 16384    // 340 ms: speaker distance plus lip sync
 #define NEQ 8
+#define NCORR 4         // room correction from the measurement, separate from the equalizer
 typedef enum { UP_STEREO = 0, UP_ALL, UP_MATRIX } upmix_mode;
 typedef struct { int on; float f, g, q; int type; } eq_band;   // type: 0 bell, 1 low shelf, 2 high shelf
 typedef struct {
@@ -21,6 +22,8 @@ typedef struct {
     float subsonic_hz;         // high-pass for the subwoofer, 0 = off
     int eq_off;                // compare without EQ and tone controls
     int test_ch;               // -1 off, otherwise pink noise on this channel only
+    eq_band corr[NCH][NCORR]; int corr_off;
+    int meas_id; float meas_db; // a new number other than 0 starts the measuring signal (sweep.h), 0 stops it
 } dsp_params;
 typedef struct { double b0,b1,b2,a1,a2,z1,z2; } biquad;
 typedef struct {
@@ -31,6 +34,8 @@ typedef struct {
     float sd[480]; int sdpos;
     dsp_params p; int init; unsigned rnd; float pink[3];
     float peak[NCH]; float reduction, comp_db;
+    biquad corr[NCH][NCORR], mf[5]; int mfn, mch; double mf1, mf2; float mamp, mgain, mxo, msub;
+    volatile int mpos;         // position in the measuring signal, -1 = none
 } dsp_state;
 void dsp_defaults(dsp_params *p);
 void dsp_init(dsp_state *s, const dsp_params *p);
