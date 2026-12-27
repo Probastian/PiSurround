@@ -4,7 +4,7 @@
 #   image/build.sh [--release] [--fresh] [ZIEL.img.xz]
 # Pakete, Kernel und Fremdprogramme bleiben im Zwischenspeicher ($CACHE), ab dem zweiten Mal dauert es nur noch kurz.
 # --release packt langsamer, dafür kleiner. --fresh holt die Ubuntu-Pakete neu (Sicherheitsupdates).
-set -euo pipefail
+set -euo pipefail; umask 022   # Dateirechte hängen nicht davon ab, wie das Repo ausgecheckt wurde
 S=$(cd "$(dirname "$0")/.." && pwd); I=$S/image; CACHE=${CACHE:-/var/cache/pisurround-image}; XZ=-1; OUT=; FRESH=0
 for a in "$@"; do case $a in --release) XZ=-9e;; --fresh) FRESH=1;; -*) echo "Unbekannt: $a"; exit 2;; *) OUT=$(realpath -m "$a");; esac; done
 OUT=${OUT:-$PWD/PiSurround.img.xz}; [ "$(id -u)" = 0 ] || { echo "Bitte als root"; exit 1; }
@@ -94,7 +94,7 @@ aarch64-linux-gnu-gcc --sysroot="$SYS" -mcpu=cortex-a53 -O3 -ffast-math -fno-fin
   -o "$R/usr/local/bin/pisurroundd" "$S"/engine/{main,iec61937,asrc,dsp}.c -L"$CACHE/av/lib" -lavcodec -lavutil -lasound -lm -lpthread
 install -m755 "$CACHE/librespot-$LIBRESPOT_TAG" "$R/usr/local/bin/librespot"
 install -m755 "$S"/tools/pisurround-{cardtest,ir,mixer,pair,spotify-event} "$R/usr/local/bin/"
-cp -r "$I/root/." "$R/"; install -D -m755 "$I/pisurround-net" "$R/usr/local/lib/pisurround/net"
+cp -r --no-preserve=mode "$I/root/." "$R/"; install -D -m755 "$I/pisurround-net" "$R/usr/local/lib/pisurround/net"
 mkdir -p "$R/opt/pisurround/control/static"; install -m644 "$S"/control/*.py "$R/opt/pisurround/control/"; install -m644 "$S"/control/static/* "$R/opt/pisurround/control/static/"
 install -m644 "$S"/system/pisurround-{pair,poweroff}.{path,service} "$R/etc/systemd/system/"; install -m644 "$S/system/asound.conf" "$R/etc/asound.conf"
 A=usr/lib/aarch64-linux-gnu/alsa-lib; cp "$SYS/$A/libasound_module_rate_samplerate.so" "$R/$A/"; for q in best medium order linear; do ln -sf libasound_module_rate_samplerate.so "$R/$A/libasound_module_rate_samplerate_$q.so"; done
