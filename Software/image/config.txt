@@ -3,6 +3,8 @@ arm_64bit=1
 kernel=kernel8.img
 # Fast boot: no rainbow screen, no delay, smallest firmware, 30 s at full clock
 disable_splash=1
+# If the system hangs while starting, the hardware restarts it after this many seconds; systemd takes over later
+kernel_watchdog_timeout=60
 boot_delay=0
 gpu_mem=16
 initial_turbo=30

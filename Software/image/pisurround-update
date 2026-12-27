@@ -1,0 +1,242 @@
+#!/usr/bin/python3 -Es
+"""Update service of the PiSurround image: looks for releases, checks them and writes them into the system slot that isn't running.
+
+Runs as a user of its own without any root rights. It can write to the two partitions of the inactive slot and to /data/update, nothing else; restarting
+and confirming a slot is up to pisurround-slot. Over a Unix socket it accepts only the requests in OPS from the control service. Concept: docs/updates.md."""
+import asyncio, hashlib, http.client, json, os, re, ssl, sys, time, urllib.parse
+from pathlib import Path
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import updatefile as u
+from updatefile import Refused, version
+
+RUN = Path(os.environ.get("PISURROUND_UPDATE_RUN", "/run/pisurround-update")); DATA = Path(os.environ.get("PISURROUND_UPDATE_DATA", "/data/update")); ETC = Path(os.environ.get("PISURROUND_UPDATE_ETC", "/etc"))
+HOSTS = ("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com")     # nothing else is ever contacted
+NAME = "pisurround-update"
+ALLOW = 3600                      # so long after power-on, the file on the boot partition replaces the knob
+BAD = 2                           # after so many failed starts, automatic updates leave a version alone
+
+def load(path, default):
+    try: d = json.loads(Path(path).read_text()); return {**default, **d} if isinstance(d, dict) else dict(default)
+    except (OSError, ValueError): return dict(default)
+def store(path, d):
+    t = Path(path).with_suffix(".tmp")
+    with open(t, "w") as f: json.dump(d, f); f.flush(); os.fsync(f.fileno())
+    os.replace(t, path)
+
+class Web:
+    """HTTPS with normal certificate checks, a fixed list of hosts and an upper limit for everything."""
+    def __init__(self): self.ctx = ssl.create_default_context(); self.ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    def connect(self, host): return http.client.HTTPSConnection(host, timeout=30, context=self.ctx)
+    def open(self, url, limit):
+        """-> (response, release tag). Follows redirects only to HOSTS."""
+        tag = None
+        for _ in range(5):
+            p = urllib.parse.urlsplit(url)
+            if p.scheme != "https" or p.netloc not in HOSTS: raise Refused("redirect")
+            if p.netloc == "github.com" and (m := re.fullmatch(r"/[\w.-]+/[\w.-]+/releases/download/(v\d+\.\d+\.\d+)/[\w.-]+", p.path)): tag = m[1]
+            try: c = self.connect(p.netloc); c.request("GET", p.path + (f"?{p.query}" if p.query else ""), headers={"User-Agent": "PiSurround", "Accept": "*/*"}); r = c.getresponse()
+            except ssl.SSLCertVerificationError as e: raise Refused("clock" if e.verify_code in (9, 10) else "certificate") from None       # not yet valid, expired
+            except (OSError, http.client.HTTPException): raise Refused("offline") from None
+            if r.status in (301, 302, 303, 307, 308): url = urllib.parse.urljoin(url, r.headers.get("Location", "")); c.close(); continue
+            if r.status == 404: c.close(); raise Refused("not_found")
+            n = r.headers.get("Content-Length", "")
+            if r.status != 200: c.close(); raise Refused("server")
+            if not n.isdigit() or int(n) > limit: c.close(); raise Refused("size")
+            r.hold = c; return r, tag
+        raise Refused("redirect")
+
+class Writer:
+    """Writes the two images into the inactive slot and reads them back afterwards."""
+    def __init__(self, m, boot, root, last_digit): self.m, self.dev, self.digit = m, {"boot": boot, "root": root}, last_digit; self.f = None; self.parts = []; self.done = 0
+    def start(self):
+        for k in ("boot", "root"):
+            f = open(self.dev[k], "r+b", buffering=0); self.parts.append((k, f, u.Unpack(self.m[k], lambda d, f=f: self.put(f, d))))
+        for k, f, _ in self.parts:
+            if f.seek(0, 2) < self.m[k]["size"]: raise Refused("disk")
+            f.seek(0)
+    def put(self, f, d):
+        v = memoryview(d)
+        while v: v = v[f.write(v):]
+        self.done += len(d)
+        if self.done > 8 << 20: self.done = 0; os.fdatasync(f.fileno())           # keeps the memory and the music free of a traffic jam
+    def feed(self, b):
+        for _, _, x in self.parts:
+            n = x.left(); 
+            if n and b: x.feed(b[:n]); b = b[n:]
+        if b: raise Refused("damaged")
+    def finish(self):
+        for _, _, x in self.parts: x.finish()
+        for k, f, _ in self.parts: self.check(k, f)
+        f = self.parts[0][1]; f.seek(self.m["slot_at"])
+        if f.read(1) not in b"57": raise Refused("damaged")
+        f.seek(self.m["slot_at"]); f.write(self.digit); self.sync(f); f.seek(self.m["slot_at"])
+        if f.read(1) != self.digit: raise Refused("disk")
+    def sync(self, f): os.fsync(f.fileno()); os.posix_fadvise(f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+    def check(self, k, f):
+        self.sync(f); f.seek(0); h = hashlib.sha256(); n = self.m[k]["size"]
+        while n: b = f.read(min(n, u.CHUNK)); n -= len(b); h.update(b); b or self.bad()
+        if h.hexdigest() != self.m[k]["sha256"]: self.bad()
+    def bad(self): raise Refused("disk")
+    def close(self): [f.close() for _, f, _ in self.parts]
+
+class Updater:
+    def __init__(self, web=None, clock=time.monotonic):
+        self.web, self.clock = web or Web(), clock; self.clients = set(); self.job = None; self.last = None; self.head = self.tag = None
+        self.rel = load(ETC / "pisurround-release", {"version": "0.0.0-dev", "fingerprint": "", "repo": ""})
+        if not re.fullmatch(r"[A-Za-z0-9][\w.-]{0,38}/[\w.-]{1,100}", self.rel["repo"]): self.rel["repo"] = ""
+        try: self.keys = u.read_keys((ETC / "pisurround-update-keys").read_text())
+        except OSError: self.keys = []
+        self.slot = load(RUN / "slot.json", {"slot": "?", "boot": "", "root": "", "trial": True, "allowed": False, "default": None})
+        self.set = load(DATA / "settings.json", {"enabled": False, "auto": False}); self.log = load(DATA / "state.json", {"bad": {}, "last": None, "pending": None, "checked": None})
+        self.offer = None; self.phase = "idle"; self.percent = 0; self.error = None; self.after_boot()
+        try: self.models = Path(os.environ.get("PISURROUND_COMPATIBLE", "/proc/device-tree/compatible")).read_bytes().decode().split("\0")
+        except OSError: self.models = []
+    def after_boot(self):
+        """What became of the update that was started last?"""
+        p = self.log["pending"]
+        if not p: return
+        if p["slot"] == self.slot["slot"]:
+            if self.slot["trial"]: return                              # still being checked, pisurround-slot restarts this service afterwards
+            self.log["last"] = {"version": p["version"], "ok": True}; self.log["bad"].pop(p["version"], None)
+        elif p.get("tried"): self.log["last"] = {"version": p["version"], "ok": False}; self.log["bad"][p["version"]] = self.log["bad"].get(p["version"], 0) + 1
+        self.log["pending"] = None; self.keep()
+    def keep(self):
+        try: store(DATA / "state.json", self.log)
+        except OSError as e: print("State not saved:", e.strerror)
+
+    def reason(self): return "no_key" if not self.keys else "no_repo" if not self.rel["repo"] else None
+    def enabled(self): return bool(self.set["enabled"] and self.keys)
+    def state(self):
+        v = self.rel["version"]
+        return {"version": v, "fingerprint": self.rel["fingerprint"][:12], "repo": self.rel["repo"], "available": bool(self.keys), "reason": self.reason(), "enabled": self.enabled(), "auto": self.enabled() and bool(self.set["auto"]), "slot": self.slot["slot"],
+                "trial": self.slot["trial"], "allowed": bool(self.slot["allowed"]) and self.clock() < ALLOW, "phase": self.phase, "percent": self.percent, "error": self.error, "checked": self.log["checked"], "last": self.log["last"],
+                "offer": self.offer and {**self.offer, "skip": self.log["bad"].get(self.offer["version"], 0) >= BAD}}
+    def publish(self):
+        s = self.state()
+        if s == self.last: return
+        self.last = s; m = (json.dumps({"state": s}) + "\n").encode()
+        for w in list(self.clients):
+            try: w.write(m)
+            except (OSError, RuntimeError): self.clients.discard(w)
+    def show(self, phase, percent=0): self.phase, self.percent = phase, percent; self.publish()
+
+    # --- Work. One job at a time, blocking steps in a thread --------------
+    @staticmethod
+    async def off(f, *a): return await asyncio.get_running_loop().run_in_executor(None, f, *a)
+    def need(self, slot=False):
+        if not self.keys: raise Refused("no_key")
+        if not self.enabled(): raise Refused("disabled")
+        if self.job: raise Refused("busy")
+        if slot and self.slot["trial"]: raise Refused("trial")            # the other slot is the way back
+        if slot and self.phase == "ready": self.log["pending"] = None; self.keep()
+    async def work(self, job):
+        self.job = job; self.error = None
+        try: await job; return {}
+        except Refused as e: self.error = str(e); self.show("idle"); raise
+        except (OSError, http.client.HTTPException) as e: print("Failed:", type(e).__name__, e); self.error = "disk" if isinstance(e, OSError) and e.errno in (5, 13, 28, 30) else "offline"; self.show("idle"); raise Refused(self.error) from None
+        except asyncio.CancelledError: self.error = "cancelled"; self.show("idle"); raise Refused("cancelled") from None
+        finally: self.job = None; self.publish()
+    async def op_check(self, d):
+        self.need()
+        if not self.rel["repo"]: raise Refused("no_repo")
+        if self.phase in ("ready", "restarting"): return {}
+        async def go():
+            self.show("checking")
+            r, tag = await self.off(self.web.open, f"https://github.com/{self.rel['repo']}/releases/latest/download/{NAME}.manifest", u.HEAD_MAX)
+            try: head = await self.off(r.read)
+            finally: r.close(); r.hold.close()
+            m = await self.off(u.read_head, head, self.keys)
+            if not tag: raise Refused("redirect")
+            newer = version(m["version"]) > version(self.rel["version"]) and m["fingerprint"] != self.rel["fingerprint"]
+            self.head, self.tag = head, tag; self.offer = self.describe(m) if newer else None; self.log["checked"] = int(time.time()); self.keep(); self.show("idle")
+        return await self.work(asyncio.ensure_future(go()))
+    @staticmethod
+    def describe(m): return {"version": m["version"], "date": m["date"], "notes": m["notes"], "size": u.total(m)}
+    async def op_install(self, d):
+        """Load the offered version from GitHub."""
+        self.need(slot=True)
+        if not self.offer or d.get("version") != self.offer["version"]: raise Refused("changed")
+        async def blocks():
+            r, _ = await self.off(self.web.open, f"https://github.com/{self.rel['repo']}/releases/download/{self.tag}/{NAME}.psu", 1 << 30)
+            try:
+                while b := await self.off(r.read, 1 << 18): yield b
+            finally: r.close(); r.hold.close()
+        return await self.work(asyncio.ensure_future(self.install(blocks(), False, self.head)))
+    async def install(self, blocks, downgrade, expect=None):
+        """Head first: signature, device and version are checked before a single byte is written. Everything after that goes straight into the slot that isn't running."""
+        self.show("installing"); buf = b""; w = None; n = 0
+        try:
+            async for b in blocks:
+                if w is None:
+                    buf += b; size = u.head_size(buf)
+                    if size is None or len(buf) < size: continue
+                    if expect is not None and buf[:size] != expect: raise Refused("changed")
+                    m = await self.off(u.read_head, buf[:size], self.keys); u.suitable(m, self.rel["version"], self.models, downgrade)
+                    if version(m["version"]) == version(self.rel["version"]) or m["fingerprint"] == self.rel["fingerprint"]: raise Refused("same")
+                    w = Writer(m, self.slot["boot"], self.slot["root"], b"7" if self.slot["slot"] == "A" else b"5"); await self.off(w.start); b = buf[size:]; buf = b""
+                n += len(b); await self.off(w.feed, b); self.show("installing", min(95, n * 95 // u.total(m)))
+            if w is None: raise Refused("damaged")
+            await self.off(w.finish)
+        finally:
+            if w: w.close()
+            await blocks.aclose()
+        self.log["pending"] = {"version": m["version"], "slot": "B" if self.slot["slot"] == "A" else "A"}; store(DATA / "state.json", self.log); self.show("ready", 100)
+    async def op_restart(self, d):
+        if self.phase != "ready" or not self.enabled(): raise Refused("nothing")
+        self.log["pending"]["tried"] = True; store(DATA / "state.json", self.log); (RUN / "try").touch(); self.show("restarting", 100); return {}
+    async def op_set(self, d):
+        new = {k: d.get(k, self.set[k]) for k in ("enabled", "auto")}
+        if not all(isinstance(v, bool) for v in new.values()): raise Refused("invalid")
+        if new["enabled"] and not self.keys: raise Refused("no_key")
+        if not new["enabled"]:
+            new["auto"] = False; self.offer = None
+            if self.job: self.job.cancel()
+            elif self.phase == "ready": self.log["pending"] = None; self.keep(); self.show("idle")
+        self.set = new; store(DATA / "settings.json", new); return {}
+    async def op_cancel(self, d):
+        if self.job: self.job.cancel()
+        return {}
+    async def op_upload(self, d, r, w):
+        """After the answer "go", the file follows as raw bytes on the same connection."""
+        self.need(slot=True); size = d.get("size")
+        if isinstance(size, bool) or not isinstance(size, int) or not 0 < size < 1 << 30 or not isinstance(d.get("downgrade", False), bool): raise Refused("size")
+        w.write(b'{"go": true}\n')
+        async def blocks():
+            left = size
+            while left:
+                try: b = await asyncio.wait_for(r.read(min(left, 1 << 18)), 60)
+                except asyncio.TimeoutError: b = b""
+                if not b: raise Refused("damaged")
+                left -= len(b); yield b
+        return await self.work(asyncio.ensure_future(self.install(blocks(), d.get("downgrade", False))))
+
+    async def serve(self, r, w):
+        self.clients.add(w); jobs = set()
+        async def run(d, k, op):
+            try: a = {"ok": True, **(await self.op_upload(d, r, w) if op == "upload" else await getattr(self, "op_" + op)(d))}
+            except Refused as e: a = {"ok": False, "error": str(e)}
+            except OSError as e: a = {"ok": False, "error": "disk"}; print("Error:", e.strerror)
+            self.publish()                                          # first the new state, then the answer
+            try: w.write((json.dumps({**a, "id": k}) + "\n").encode()); await w.drain()
+            except (OSError, RuntimeError): pass
+        try:
+            w.write((json.dumps({"state": self.state()}) + "\n").encode())
+            while line := await r.readline():
+                try: d = json.loads(line); k = d.pop("id", None); op = d.pop("op", None)
+                except (ValueError, AttributeError): break
+                if op == "upload": self.clients.discard(w); await run(d, k, op); break        # this connection now carries the file only
+                if op not in OPS: w.write((json.dumps({"ok": False, "error": "invalid", "id": k}) + "\n").encode()); continue
+                t = asyncio.ensure_future(run(d, k, op)); jobs.add(t); t.add_done_callback(jobs.discard)      # a long download must not block "cancel"
+        except (OSError, ValueError): pass
+        finally: self.clients.discard(w); w.close()
+OPS = ("check", "install", "restart", "set", "cancel")
+
+async def main():
+    import signal
+    up = Updater(); path = RUN / "update.sock"; path.unlink(missing_ok=True)
+    # The directory is only open to the group "pisurround-update", and only the control service is in it
+    srv = await asyncio.start_unix_server(up.serve, str(path), limit=1 << 19); os.chmod(path, 0o660)
+    stop = asyncio.Event(); [asyncio.get_running_loop().add_signal_handler(s, stop.set) for s in (signal.SIGTERM, signal.SIGINT)]
+    print(f"Version {up.rel['version']}, slot {up.slot['slot']}, updates {'on' if up.enabled() else 'off'}{'' if up.keys else ' (no key in this image)'}"); await stop.wait()
+
+if __name__ == "__main__": asyncio.run(main())

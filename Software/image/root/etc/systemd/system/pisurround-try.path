@@ -1,0 +1,6 @@
+[Unit]
+Description=Waits for: restart into the updated system
+[Path]
+PathExists=/run/pisurround-update/try
+[Install]
+WantedBy=multi-user.target
