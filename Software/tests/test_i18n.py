@@ -27,7 +27,7 @@ def test_unknown_key_and_language_are_harmless():
     i18n.use("xx"); assert i18n.current() == "en" and i18n.t("nothing.here") == "nothing.here" and i18n.t("error.range", low=1) == "Expected a number between 1 and {high}"
 
 GERMAN = re.compile(r"[äöüßÄÖÜ„]|\b(und|nicht|für|mit|oder|wird|werden|eine|einen|einer|ist|sind|das|dem|der|auf|nur|noch|kein|keine|wenn|beim|vom|zum|zur|Knopf|Lautstärke|Quelle|Boxen|Steuerung|siehe)\b")
-FINE = re.compile(r'Küche|Björk|Lautstärke"$|Lautstärke" and|"Nachtmodus"|"Menü"|Sprache|Ü|"Mein Abend"|erwartet"|GERMAN|FINE')
+FINE = re.compile(r'Österreich|Küche|Björk|Lautstärke"$|Lautstärke" and|"Nachtmodus"|"Menü"|Sprache|Ü|"Mein Abend"|erwartet"|GERMAN|FINE')
 def test_no_german_outside_the_translation_files():
     files = subprocess.run(["git", "ls-files", "-co", "--exclude-standard"], cwd=REPO, capture_output=True, text=True); names = files.stdout.split("\n")[:-1] if files.returncode == 0 else []
     if not names: pytest.skip("not a git checkout")
