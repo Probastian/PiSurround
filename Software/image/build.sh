@@ -95,7 +95,7 @@ aarch64-linux-gnu-gcc --sysroot="$SYS" -mcpu=cortex-a53 -O3 -ffast-math -fno-fin
   -o "$R/usr/local/bin/pisurroundd" "$S"/engine/{main,iec61937,asrc,dsp}.c -L"$CACHE/av/lib" -lavcodec -lavutil -lasound -lm -lpthread
 install -m755 "$CACHE/librespot-$LIBRESPOT_TAG" "$R/usr/local/bin/librespot"
 install -m755 "$S"/tools/pisurround-{cardtest,ir,mixer,pair,spotify-event} "$R/usr/local/bin/"
-cp -r --no-preserve=mode "$I/root/." "$R/"; install -D -m755 "$I/pisurround-net" "$R/usr/local/lib/pisurround/net"
+cp -r --no-preserve=mode "$I/root/." "$R/"; install -D -m755 "$I/pisurround-net" "$R/usr/local/lib/pisurround/net"; chmod 755 "$R"/usr/local/lib/pisurround/{data,ssh}
 mkdir -p "$R"/opt/pisurround/control/{static,lang}; install -m644 "$S"/control/*.py "$R/opt/pisurround/control/"; install -m644 "$S"/control/static/* "$R/opt/pisurround/control/static/"; install -m644 "$S"/control/lang/*.json "$R/opt/pisurround/control/lang/"
 install -m644 "$S"/system/pisurround-{pair,poweroff}.{path,service} "$R/etc/systemd/system/"; install -m644 "$S/system/asound.conf" "$R/etc/asound.conf"
 A=usr/lib/aarch64-linux-gnu/alsa-lib; cp "$SYS/$A/libasound_module_rate_samplerate.so" "$R/$A/"; for q in best medium order linear; do ln -sf libasound_module_rate_samplerate.so "$R/$A/libasound_module_rate_samplerate_$q.so"; done
@@ -148,6 +148,11 @@ systemctl --root="$R" enable --quiet pisurround-{data,engine,control,net,airplay
 # Bluetooth without the detour through bluetooth.target
 rm -f "${SD:?}"/bluetooth.target.wants/* "${SD:?}"/sysinit.target.wants/systemd-timesyncd.service "${SD:?}"/sockets.target.wants/systemd-networkd.socket "${SD:?}"/network-online.target.wants/*
 for u in bluetooth bluealsa bluealsa-aplay systemd-timesyncd; do ln -sf /usr/lib/systemd/system/$u.service "$SD/multi-user.target.wants/"; done
+# Time sync waits for the network here instead of starting early. A drop-in can't remove "Before=", so use an edited copy
+sed -e '/^Before=/d' -e '/^DefaultDependencies=/d' "$R/usr/lib/systemd/system/systemd-timesyncd.service" > "$SD/systemd-timesyncd.service"; chmod 644 "$SD/systemd-timesyncd.service"
+ln -sf /etc/systemd/system/systemd-timesyncd.service "$SD/multi-user.target.wants/systemd-timesyncd.service"
+# A cycle would silently drop a service at boot
+systemd-analyze verify --root="$R" --man=no --generators=no multi-user.target 2>&1 | grep -iE "ordering cycle|not executable" && { echo "Broken units, see above"; exit 1; } || true
 find "${R:?}/usr/lib/tmpfiles.d" -type f ! -name dbus.conf ! -name static-nodes-permissions.conf ! -name systemd-network.conf -delete
 rm -f "${R:?}"/usr/lib/systemd/network/*.network
 for f in 40-vm-hotadd 60-cdrom_id 60-dmi-id 60-drm 60-fido-id 60-infiniband 60-persistent-storage 60-persistent-storage-mtd 60-persistent-storage-tape 60-persistent-v4l 60-sensor 60-serial 61-persistent-storage-android 64-btrfs 70-camera 70-joystick 70-memory 70-mouse 70-touchpad 70-uaccess \
