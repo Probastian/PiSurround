@@ -45,7 +45,7 @@ if [ ! -d "$CACHE/radio" ]; then
   say "Firmware für WLAN und Bluetooth"; T=$W/radio; mkdir "$T"
   get() { git init -q "$T/$1"; git -C "$T/$1" remote add origin "https://github.com/RPi-Distro/$1"; git -C "$T/$1" config remote.origin.promisor true; git -C "$T/$1" config remote.origin.partialclonefilter blob:none
     git -C "$T/$1" fetch -q --depth 1 --filter=blob:none origin "$2"; git -C "$T/$1" sparse-checkout set --no-cone "${@:3}"; git -C "$T/$1" checkout -q FETCH_HEAD; }
-  get firmware-nonfree $WIFI_REV '/debian/added-firmware/brcm/*43430-sdio*' '/debian/added-firmware/brcm/*43455-sdio*' '/debian/added-firmware/cypress/*43430*' '/debian/added-firmware/cypress/*43455*' '/debian/config/brcm80211/'
+  get firmware-nonfree $WIFI_REV '/debian/added-firmware/brcm/*43430-sdio*' '/debian/added-firmware/brcm/*43455-sdio*' '/debian/added-firmware/brcm/brcmfmac43436s-sdio.*' '/debian/added-firmware/cypress/*43430*' '/debian/added-firmware/cypress/*43455*' /debian/copyright
   get bluez-firmware $BT_REV /debian/firmware/ /debian/copyright; mv "$T" "$CACHE/radio"
 fi
 if [ ! -d "$CACHE/av" ]; then
@@ -99,7 +99,7 @@ for w in Medium SemiBold; do install -D -m644 "$SYS/usr/share/fonts/opentype/int
 
 say "Kernelmodule und Funk-Firmware"
 M=$CACHE/fw/modules/$KVER; mkdir -p "$R/usr/lib/modules/$KVER"; cp "$M"/modules.{builtin,builtin.modinfo,order} "$R/usr/lib/modules/$KVER/"
-MODS=(snd-usb-audio snd-aloop brcmfmac brcmfmac-wcc brcmfmac-cyw brcmfmac-bca hci_uart btbcm bluetooth rfkill rotary_encoder gpio_keys gpio-ir-recv ir-nec-decoder ir-rc5-decoder ir-rc6-decoder ir-jvc-decoder ir-sony-decoder ir-sanyo-decoder ir-sharp-decoder ir-mce_kbd-decoder ir-xmp-decoder ir-imon-decoder ir-rcmm-decoder
+MODS=(snd-usb-audio snd-aloop brcmfmac brcmfmac-wcc brcmfmac-cyw brcmfmac-bca hci_uart btbcm bluetooth rfkill rotary_encoder gpio_keys gpio-ir-recv ir-nec-decoder ir-rc5-decoder ir-rc6-decoder ir-jvc-decoder ir-sony-decoder ir-sanyo-decoder ir-sharp-decoder ir-mce_kbd-decoder ir-xmp-decoder ir-imon-decoder
   spi-bcm2835 spidev raspberrypi-hwmon bcm2835_thermal bcm2711_thermal raspberrypi-cpufreq ipv6 uhid ccm cmac ecb gcm algif_hash algif_skcipher ${EXTRA_MODS:-})
 python3 -I - "$M" "$R/usr/lib/modules/$KVER" "${MODS[@]}" <<'P'
 import lzma, os, re, sys
@@ -125,8 +125,8 @@ for b in 43430-sdio.raspberrypi,3-model-b 43455-sdio.raspberrypi,3-model-b-plus 
   [ -e "$src" ] || src=${src%.*}-standard.${src##*.}
   cp -L "$src" "$F/brcm/brcmfmac$b.$e"; done; done
 cp "$X"/bluez-firmware/debian/firmware/broadcom/BCM43{430A1,45C0}.hcd "$F/brcm/"; L=$R/usr/share/doc/fremde-lizenzen; mkdir -p "$L"
-cp "$X/bluez-firmware/debian/firmware/broadcom/LICENSE.cypress" "$X/bluez-firmware/debian/copyright" "$CACHE/fw/boot/LICENCE.broadcom" "$CACHE/ffmpeg/COPYING.LGPLv2.1" "$L/"
-cp "$CACHE/librespot/LICENSE" "$L/librespot"; find "$X/firmware-nonfree/debian/config" -name 'LICEN*' -exec cp {} "$L/" \;
+cp "$X/bluez-firmware/debian/firmware/broadcom/LICENSE.cypress" "$CACHE/fw/boot/LICENCE.broadcom" "$CACHE/ffmpeg/COPYING.LGPLv2.1" "$L/"
+cp "$X/bluez-firmware/debian/copyright" "$L/bluez-firmware"; cp "$CACHE/librespot/LICENSE" "$L/librespot"; cp "$X/firmware-nonfree/debian/copyright" "$L/firmware-nonfree"
 
 say "Einrichten und verschlanken"
 for g in spi gpio input bluetooth; do chroot "$R" getent group $g >/dev/null || chroot "$R" groupadd --system $g; done
