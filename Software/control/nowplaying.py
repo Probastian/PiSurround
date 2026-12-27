@@ -1,18 +1,18 @@
-"""Titel und Interpret von AirPlay, Spotify und Bluetooth.
+"""Title and artist from AirPlay, Spotify and Bluetooth.
 
-AirPlay und Spotify melden sich selbst per UDP, nur vom eigenen Rechner (127.0.0.1). Bluetooth wird über D-Bus gefragt,
-aber nur solange es wirklich spielt."""
+AirPlay and Spotify report by UDP, only from this machine (127.0.0.1). Bluetooth is asked over D-Bus,
+but only while it is really playing."""
 import asyncio, json, os, re
 
 PORT = int(os.environ.get("PISURROUND_META_PORT", "5555"))
 FIELDS = ("title", "artist", "album")
 
 def clean(s, n=200):
-    """Texte kommen von fremden Geräten: Steuerzeichen raus, Länge begrenzen."""
+    """The texts come from other people's devices: strip control characters, limit the length."""
     return re.sub(r"\s+", " ", "".join(c if c.isprintable() else " " for c in str(s or "")))[:n].strip()
 
 def bluetooth_track(reply):
-    """Antwort von 'busctl -j call ... GetManagedObjects' -> Titel oder None."""
+    """Reply of 'busctl -j call ... GetManagedObjects' -> track or None."""
     best = None
     for obj in json.loads(reply)["data"][0].values():
         p = obj.get("org.bluez.MediaPlayer1")
@@ -25,7 +25,7 @@ def bluetooth_track(reply):
 class NowPlaying(asyncio.DatagramProtocol):
     def __init__(self, ctl): self.c, self.tracks, self.air, self.tr = ctl, {}, None, None
     def current(self):
-        """Nur der Titel der Quelle, die man gerade hört."""
+        """Only the track of the source you are hearing."""
         s = self.c.status
         return self.tracks.get(s.get("source")) if s.get("active") else None
     def put(self, source, track):
@@ -38,7 +38,7 @@ class NowPlaying(asyncio.DatagramProtocol):
             elif len(d) >= 8: self.airplay(d[:4], d[4:8], d[8:])
         except (ValueError, AttributeError, TypeError): pass
     def airplay(self, kind, code, data):
-        """Shairport Sync schickt je Angabe ein Paket, eingerahmt von mdst und mden."""
+        """Shairport Sync sends one packet per item, framed by mdst and mden."""
         k = {(b"core", b"minm"): "title", (b"core", b"asar"): "artist", (b"core", b"asal"): "album"}.get((kind, code))
         if k:
             if self.air is None: self.put("airplay", {**(self.tracks.get("airplay") or {}), k: data.decode("utf8", "replace")})
@@ -60,7 +60,7 @@ class NowPlaying(asyncio.DatagramProtocol):
         out, _ = await p.communicate(); return bluetooth_track(out) if p.returncode == 0 else None
     async def run(self):
         try: self.tr, _ = await asyncio.get_running_loop().create_datagram_endpoint(lambda: self, local_addr=("127.0.0.1", PORT))
-        except OSError as e: print("Keine Titel von AirPlay und Spotify:", e)
+        except OSError as e: print("No titles from AirPlay and Spotify:", e)
         try:
             while True:
                 s = self.c.status; bt = s.get("source") == "bluetooth" and s.get("active")

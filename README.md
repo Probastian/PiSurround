@@ -1,22 +1,53 @@
 # PiSurround
 
-5.1-Decoder auf einem Raspberry Pi 3B, 3B+ oder 4B, als Ersatz für eine Teufel ControlStation 2.
-TV-Ton kommt optisch herein (PCM, Dolby Digital, DTS), sechs Kanäle gehen an den aktiven Subwoofer.
-Dazu AirPlay, Bluetooth, Spotify Connect, Weboberfläche, Home Assistant, OLED-Display und zwei Drehknöpfe.
+**Turn a Raspberry Pi and a cheap USB sound card into a 5.1 surround decoder.**
 
-| Ordner | Inhalt |
+Your TV or console sends Dolby Digital, DTS or stereo over one optical cable. PiSurround decodes it, applies room correction and an equalizer,
+and feeds the six inputs of an active 5.1 subwoofer or amplifier. It started as a replacement for a Teufel ControlStation 2.
+
+## Features
+
+- **Decodes** Dolby Digital, DTS and PCM from the optical input, with automatic switching and protection against loud noise
+- **Plays music** over AirPlay, Bluetooth and Spotify Connect
+- **Low latency:** about 15 ms for PCM, calculated with the default buffers
+- **Sound:** upmix from stereo to 5.1, distances and levels from a room sketch, 8-band equalizer per speaker, night mode, clearer voices, loudness, lip sync
+- **Web interface** made for the phone, with a step-by-step setup wizard
+- **On the device:** a small OLED that stays dark until you need it, two knobs, any infrared remote
+- **Home Assistant** integration, found automatically, plus MQTT and a simple HTTP API
+- **English and German**, more languages are [one file each](Software/README.md#adding-a-language)
+- **3D-printed case**
+
+## What's in here
+
+| Folder | Contents |
 |---|---|
-| [`Software`](Software) | Decoder und DSP (C), Steuerung und Weboberfläche (Python), Installer, Image-Bau, Home-Assistant-Integration |
-| [`CAD`](CAD) | Gehäuse: Druckdateien (3MF) und Quelldaten |
-| [`BOM`](BOM) | Einkaufsliste und Verkabelung |
+| [`Software`](Software) | Decoder and DSP (C), control service and web interface (Python), installer, SD card image build, Home Assistant integration |
+| [`CAD`](CAD) | Cases: the [Nordic](CAD/Nordic) one for the 2.23" display and the [Classic](CAD/Classic) one for the 3.12" display |
+| [`BOM`](BOM) | Parts list and wiring |
 
-**Einstieg:** [Anleitung](Software/LIESMICH.md), dann [Einkaufsliste](BOM/README.md) und [Gehäuse](CAD/README.md).
+## Hardware
 
-## Stand
+Raspberry Pi 3B, 3B+ or 4B, a USB sound card with the CM6206 chip (for example the LogiLink UA0099), a 2.23" OLED, two rotary encoders and an optical cable.
+The [parts list](BOM) has shops and prices.
 
-Die Software ist am PC getestet. **Auf echter Hardware ist noch nichts gelaufen**, auch das Gehäuse ist noch nicht gedruckt.
-Fertige Images liegen nicht im Repo. [`Software/image/bauen.sh`](Software/image/bauen.sh) baut eins, auch auf dem Mac.
+## Quick start
 
-## Sicherheit
+1. Get the parts and **test the sound card before you open it**, see [Getting started](Software/README.md#getting-started).
+2. Build the SD card image. This works on macOS (Apple silicon) and Linux and needs Docker:
+   ```
+   git clone https://github.com/Probastian/PiSurround && cd PiSurround
+   Software/image/build-image.sh          # result: build/PiSurround.img.xz
+   ```
+3. Write it to a card with Raspberry Pi Imager, switch on the Pi and join the Wi-Fi shown on the display. The setup wizard does the rest.
 
-Die Weboberfläche hat kein Passwort. Nur im eigenen Heimnetz betreiben und nicht ins Internet freigeben.
+Prefer a normal Raspberry Pi OS? [`Software/install.sh`](Software/README.md#install-on-raspberry-pi-os) sets everything up there.
+
+## Status
+
+Early and honest: the software is tested on a PC with real Dolby and DTS streams, and the image boots in the Raspberry Pi 3 emulator.
+**Nothing has run on real hardware yet**, and the case hasn't been printed. Reports are welcome.
+
+## Safety
+
+- Turn the subwoofer down before the first start. A decoder fault can be loud.
+- The web interface has **no password**. Run it on your home network only and never forward its port on the router.

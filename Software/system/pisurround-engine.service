@@ -1,5 +1,5 @@
 [Unit]
-Description=PiSurround Audio-Engine
+Description=PiSurround audio engine
 After=sound.target
 StartLimitIntervalSec=0
 [Service]

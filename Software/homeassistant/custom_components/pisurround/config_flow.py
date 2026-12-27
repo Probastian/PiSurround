@@ -1,4 +1,4 @@
-"""Einrichtung über die Oberfläche."""
+"""Setup through the user interface."""
 from __future__ import annotations
 
 from typing import Any
@@ -61,7 +61,7 @@ class PiSurroundConfigFlow(ConfigFlow, domain=DOMAIN):
         except (PiSurroundError, ValueError):
             return self.async_abort(reason="cannot_connect")
         await self.async_set_unique_id(state["id"])
-        self._abort_if_unique_id_configured(updates=self._found)      # neue IP übernehmen
+        self._abort_if_unique_id_configured(updates=self._found)      # pick up a new IP
         self._name = state["config"]["name"]
         self.context["title_placeholders"] = {"name": self._name}
         return await self.async_step_confirm()

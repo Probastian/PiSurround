@@ -1,7 +1,7 @@
 [Unit]
-Description=PiSurround Audio-Engine
-# So früh wie möglich: wartet nur auf die Einstellungen, nicht auf Netz, Bluetooth oder Python.
-# Ist die Soundkarte noch nicht da, probiert die Engine zehnmal je Sekunde.
+Description=PiSurround audio engine
+# As early as possible: only waits for the settings, not for network, Bluetooth or Python.
+# If the sound card isn't there yet, the engine tries ten times a second.
 DefaultDependencies=no
 After=pisurround-data.service
 Wants=pisurround-data.service

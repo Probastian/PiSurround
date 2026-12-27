@@ -1,4 +1,4 @@
-// pisurroundd: S/PDIF- und Netzwerkquellen -> Dekoder -> DSP -> 6 Kanäle
+// pisurroundd: S/PDIF and network sources -> decoder -> DSP -> 6 channels
 #define _GNU_SOURCE
 #include <alsa/asoundlib.h>
 #include <pthread.h>
@@ -30,27 +30,27 @@ static source src[NSRC];
 static iec_dec *dec;
 static char out_dev[96] = "hw:CARD=Device,DEV=0", sock_path[108] = "/run/pisurround/engine.sock";
 static int period = 128, nperiods = 3, margin_pcm = 192, margin_burst = 288;
-static int map[NCH] = {0,1,2,3,4,5}, map_new[NCH], map_set, map_forced;   // map_new/map_set unter plock
+static int map[NCH] = {0,1,2,3,4,5}, map_new[NCH], map_set, map_forced;   // map_new/map_set are guarded by plock
 static _Atomic int quit_, want_src = -1, cur_src = 0, out_open;
 static _Atomic unsigned long out_xruns; static _Atomic int src_active[NSRC];
 static pthread_mutex_t plock = PTHREAD_MUTEX_INITIALIZER;
 static dsp_params params; static _Atomic int dirty = 1;
-static float src_trim[NSRC], lipsync;          // hängen an der Quelle, nicht am Klangprofil
+static float src_trim[NSRC], lipsync;          // belong to the source, not to the sound profile
 static dsp_state dsp;
 
-static const char *start_file;                    // zuletzt gespeicherte Einstellungen, damit der Ton nicht auf die Steuerung wartet
-static int dry;                                  // Tests: ALSA-Attrappen selbst takten
+static const char *start_file;                    // last saved settings, so sound doesn't have to wait for the control service
+static int dry;                                  // tests: pace the ALSA dummies ourselves
 static void on_sig(int s) { (void)s; quit_ = 1; }
-static void on_hang(int s) { (void)s; static const char m[] = "Echtzeit-Thread hängt, beende\n"; if (write(2, m, sizeof m - 1) < 0) {} _exit(3); }
+static void on_hang(int s) { (void)s; static const char m[] = "Realtime thread is stuck, exiting\n"; if (write(2, m, sizeof m - 1) < 0) {} _exit(3); }
 static void rt(int prio) {
     if (dry) return;
-    // Notbremse: rechnet ein Thread 200 ms ohne Pause (kaputte Soundkarte), beendet der Kernel
-    // die Engine, statt dass sie den ganzen Pi blockiert. systemd startet sie neu.
+    // Emergency brake: if a thread computes for 200 ms without a break (broken sound card), the kernel ends
+    // the engine instead of letting it block the whole Pi. systemd starts it again.
     struct rlimit rl = { 200000, 400000 }; setrlimit(RLIMIT_RTTIME, &rl);
     struct sched_param sp = { .sched_priority = prio };
-    if (pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp)) fprintf(stderr, "Hinweis: keine Echtzeitpriorität\n");
+    if (pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp)) fprintf(stderr, "Note: no realtime priority\n");
 }
-// Karte noch nicht da: beim Hochfahren zählt jede Zehntelsekunde, später reichen zwei Sekunden
+// Card not there yet: every tenth of a second counts while booting, later two seconds are enough
 static void retry_wait(void) {
     static struct timespec t0; struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); if (!t0.tv_sec) t0 = t;
     for (int i = t.tv_sec - t0.tv_sec < 60 ? 1 : 20; i && !quit_; i--) usleep(100000);
@@ -64,7 +64,7 @@ static int setup(snd_pcm_t **h, const char *dev, snd_pcm_stream_t dir, int ch, i
     int e = snd_pcm_open(h, dev, dir, 0); if (e < 0) return e;
     snd_pcm_hw_params_t *hw; snd_pcm_hw_params_alloca(&hw); snd_pcm_hw_params_any(*h, hw);
     unsigned rate = 48000; snd_pcm_uframes_t p = per, b = per * np;
-    // Resampling verbieten: es würde einen Dolby-Datenstrom zerstören
+    // Forbid resampling: it would destroy a Dolby bitstream
     snd_pcm_hw_params_set_rate_resample(*h, hw, 0);
     if ((e = snd_pcm_hw_params_set_access(*h, hw, SND_PCM_ACCESS_RW_INTERLEAVED)) < 0 ||
         (e = snd_pcm_hw_params_set_format(*h, hw, SND_PCM_FORMAT_S16_LE)) < 0 ||
@@ -122,7 +122,7 @@ static void read_chmap(snd_pcm_t *h) {
     if (ok == NCH) memcpy(map, t, sizeof t);
     free(m);
 }
-// Quelle mit dem jüngsten Signal gewinnt; nach 3 s Pause zurück zur nächsten aktiven
+// The source with the most recent signal wins; after a 3 s pause, back to the next active one
 static int choose(int cur) {
     static float on[NSRC], off[NSRC]; static int act[NSRC]; float dt = period / 48000.f;
     int pick = cur;
@@ -144,7 +144,7 @@ static void *play_thread(void *arg) {
     dsp_init(&dsp, &params);
     while (!quit_) {
         snd_pcm_t *h = NULL; int e = setup(&h, out_dev, SND_PCM_STREAM_PLAYBACK, NCH, period, nperiods);
-        if (e < 0) { if (e != said) fprintf(stderr, "Ausgang %s: %s\n", out_dev, snd_strerror(e)); said = e; out_open = 0; retry_wait(); continue; }
+        if (e < 0) { if (e != said) fprintf(stderr, "Output %s: %s\n", out_dev, snd_strerror(e)); said = e; out_open = 0; retry_wait(); continue; }
         said = 0;
         read_chmap(h); out_open = 1;
         while (!quit_) {
@@ -152,7 +152,7 @@ static void *play_thread(void *arg) {
             next = choose(next);
             for (int i = 0; i < NSRC; i++) {
                 if (i == cur) asrc_pull(&src[i].q, in, mu, period);
-                else asrc_pull(&src[i].q, tmp, tmu, period);      // weiter leeren, damit nichts altes nachhängt
+                else asrc_pull(&src[i].q, tmp, tmu, period);      // keep draining so nothing stale lags behind
             }
             float step = 1.f / 960;
             for (int i = 0; i < period; i++) {
@@ -176,7 +176,7 @@ static void *play_thread(void *arg) {
 }
 static int chan(const char *s) { for (int c = 0; c < NCH; c++) if (!strcasecmp(s, CHN[c])) return c; return -1; }
 static int in(float v, float a, float b) { return isfinite(v) && v >= a && v <= b; }
-// Textprotokoll, eine Zeile je Befehl
+// Text protocol, one line per command
 static int command(char *line, char *rep, size_t cap) {
     char k[24] = "", a[24] = ""; float v = 0, x = 0, y = 0, z = 0; int n = 0;
     if (sscanf(line, "%23s", k) != 1) return snprintf(rep, cap, "{\"ok\":false}\n");
@@ -231,7 +231,7 @@ static void load_start(void) {
     FILE *f = start_file ? fopen(start_file, "r") : NULL; if (!f) return;
     char l[256], rep[1024]; int bad = 0;
     while (fgets(l, sizeof l, f)) { l[strcspn(l, "\n")] = 0; if (*l && command(l, rep, sizeof rep) > 0 && strncmp(rep, "{\"ok\":true", 10)) bad++; }
-    fclose(f); if (bad) fprintf(stderr, "%s: %d Zeilen nicht verstanden\n", start_file, bad);
+    fclose(f); if (bad) fprintf(stderr, "%s: %d lines not understood\n", start_file, bad);
 }
 static void serve(void) {
     char dir[108]; snprintf(dir, sizeof dir, "%s", sock_path); char *sl = strrchr(dir, '/'); if (sl) { *sl = 0; mkdir(dir, 0755); }
@@ -265,12 +265,12 @@ int main(int argc, char **argv) {
         case 'o': snprintf(out_dev, 96, "%s", optarg); break; case 'p': period = atoi(optarg); break; case 'n': nperiods = atoi(optarg); break;
         case 'm': margin_pcm = atoi(optarg); break; case 'M': margin_burst = atoi(optarg); break; case 'S': snprintf(sock_path, sizeof sock_path, "%s", optarg); break;
         case 'f': start_file = optarg; break;
-        case 'c': { int t[NCH]; if (!parse_map(optarg, t)) { fprintf(stderr, "-c braucht sechs verschiedene Zahlen 0-5\n"); return 2; } memcpy(map, t, sizeof t); map_forced = 1; break; }
-        default: fprintf(stderr, "pisurroundd -i EIN -o AUS [-a airplay] [-s spotify] [-b bluetooth] [-p periode] [-n perioden] [-m reserve_pcm] [-M reserve_dolby] [-c FL,FR,FC,LFE,RL,RR] [-f startbefehle] [-S socket]\n"); return 2; }
-    if (period < 32 || period > 1024 || nperiods < 2 || nperiods > 16 || margin_pcm < 64 || margin_burst < 64) { fprintf(stderr, "Ungültige Puffergrösse\n"); return 2; }
+        case 'c': { int t[NCH]; if (!parse_map(optarg, t)) { fprintf(stderr, "-c needs six different numbers 0-5\n"); return 2; } memcpy(map, t, sizeof t); map_forced = 1; break; }
+        default: fprintf(stderr, "pisurroundd -i IN -o OUT [-a airplay] [-s spotify] [-b bluetooth] [-p period] [-n periods] [-m margin_pcm] [-M margin_dolby] [-c FL,FR,FC,LFE,RL,RR] [-f start_commands] [-S socket]\n"); return 2; }
+    if (period < 32 || period > 1024 || nperiods < 2 || nperiods > 16 || margin_pcm < 64 || margin_burst < 64) { fprintf(stderr, "Invalid buffer size\n"); return 2; }
     signal(SIGINT, on_sig); signal(SIGTERM, on_sig); signal(SIGPIPE, SIG_IGN); signal(SIGXCPU, on_hang);
     mallopt(M_ARENA_MAX, 1); mallopt(M_TRIM_THRESHOLD, -1);
-    if (mlockall(MCL_CURRENT | MCL_FUTURE)) fprintf(stderr, "Hinweis: Speicher nicht gesperrt\n");
+    if (mlockall(MCL_CURRENT | MCL_FUTURE)) fprintf(stderr, "Note: memory not locked\n");
     dsp_defaults(&params); load_start();
     pthread_t t[NSRC], pt; pthread_attr_t at; pthread_attr_init(&at); pthread_attr_setstacksize(&at, 1 << 20);
     for (int i = 0; i < NSRC; i++) { src[i].id = i; asrc_init(&src[i].q, i ? 1024 : margin_pcm); }
@@ -279,6 +279,6 @@ int main(int argc, char **argv) {
     pthread_create(&pt, &at, play_thread, NULL);
     serve(); quit_ = 1;
     pthread_join(pt, NULL);
-    // Aufnahmethreads können in readi() warten; der Prozess endet ohnehin
+    // Capture threads may be waiting in readi(); the process ends anyway
     return 0;
 }

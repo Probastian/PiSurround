@@ -1,4 +1,4 @@
-"""Was gerade ankommt."""
+"""What is coming in right now."""
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant

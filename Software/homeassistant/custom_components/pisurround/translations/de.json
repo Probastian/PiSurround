@@ -42,6 +42,22 @@
     }
   },
   "entity": {
+    "media_player": {
+      "player": {
+        "state_attributes": {
+          "sound_mode": {
+            "name": "Klangprofil",
+            "state": {
+              "movie": "Film",
+              "gaming": "Gaming",
+              "music": "Musik",
+              "party": "Party",
+              "night": "Nacht"
+            }
+          }
+        }
+      }
+    },
     "select": {
       "upmix": {
         "name": "Stereo verteilen",

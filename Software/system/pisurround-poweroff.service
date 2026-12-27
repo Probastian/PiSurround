@@ -1,5 +1,5 @@
 [Unit]
-Description=Herunterfahren vom Gerät aus
+Description=Shut down from the device
 [Service]
 Type=oneshot
 ExecStartPre=/usr/bin/rm -f /run/pisurround-control/poweroff

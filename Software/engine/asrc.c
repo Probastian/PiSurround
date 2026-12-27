@@ -36,17 +36,17 @@ int asrc_pull(asrc *a, float *out, unsigned char *multi, int n) {
         a->target = atomic_load(&a->want_target); a->burst = atomic_load(&a->want_burst);
     }
     int fill = asrc_fill(a);
-    // Füllstand wird vor dem Entnehmen gemessen, also gehört der aktuelle Block dazu
+    // The fill level is measured before reading, so the current block counts
     const int goal = a->target + (a->burst ? 0 : n + TAPS);
     if (!a->running) {
         if (a->burst) {
-            // Block da? Dann noch die Reserve abwarten, danach reicht er genau bis zum nächsten
+            // Block arrived? Wait for the margin too, then it lasts exactly until the next one
             int margin = a->target - a->burst/2;
             if (fill < a->burst) { a->waited = 0; goto silence; }
             if ((a->waited += n) <= margin) goto silence;
         } else {
             if (fill < goal) goto silence;
-            int cut = fill - goal;   // mit genau dem Zielstand beginnen
+            int cut = fill - goal;   // start with exactly the target fill
             atomic_fetch_add(&a->rd, cut); fill -= cut;
         }
         a->waited = 0;

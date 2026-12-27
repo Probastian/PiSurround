@@ -42,6 +42,22 @@
     }
   },
   "entity": {
+    "media_player": {
+      "player": {
+        "state_attributes": {
+          "sound_mode": {
+            "name": "Sound profile",
+            "state": {
+              "movie": "Movie",
+              "gaming": "Gaming",
+              "music": "Music",
+              "party": "Party",
+              "night": "Night"
+            }
+          }
+        }
+      }
+    },
     "select": {
       "upmix": {
         "name": "Stereo distribution",

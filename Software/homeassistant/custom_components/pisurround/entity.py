@@ -1,4 +1,4 @@
-"""Gemeinsame Grundlage."""
+"""Common base."""
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -18,12 +18,12 @@ class PiSurroundEntity(CoordinatorEntity[PiSurroundCoordinator]):
             identifiers={(DOMAIN, uid)},
             name=coordinator.data["config"]["name"],
             manufacturer="PiSurround",
-            model="5.1-Decoder",
+            model="5.1 decoder",
             sw_version=coordinator.data.get("version"),
             configuration_url=str(coordinator.client.url),
         )
 
     @property
     def available(self) -> bool:
-        # "online" = die Audio-Engine auf dem Pi läuft
+        # "online" = the audio engine on the Pi is running
         return super().available and self.coordinator.data["online"]

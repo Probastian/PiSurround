@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Optischen Eingang wählen, Aufnahmepegel auf 0 dB (sonst ist der Dolby-Strom zerstört), Ausgänge öffnen
-C=${1:?Kartenname fehlt}
-amixer -q -c "$C" sset 'PCM Capture Source' 'IEC958 In' || echo "Hinweis: Eingangsumschalter nicht gefunden"
+# Select the optical input, set the capture level to 0 dB (anything else destroys the Dolby stream), open the outputs
+C=${1:?card name missing}
+amixer -q -c "$C" sset 'PCM Capture Source' 'IEC958 In' || echo "Note: input selector not found"
 amixer -c "$C" scontrols | sed -n "s/^Simple mixer control \(.*\)$/\1/p" | while read -r c; do
   n=${c%,*}; n=${n#\'}; n=${n%\'}
   info=$(amixer -c "$C" sget "$n" 2>/dev/null)
   grep -q cvolume <<<"$info" && amixer -q -c "$C" sset "$n" capture 0dB 2>/dev/null
   grep -q cswitch <<<"$info" && amixer -q -c "$C" sset "$n" cap 2>/dev/null
   case "$n" in Speaker|PCM|Front|Surround|Center|LFE|Side) grep -q pvolume <<<"$info" && amixer -q -c "$C" sset "$n" playback 0dB unmute 2>/dev/null;;
-  # Eingang nicht direkt auf den Ausgang legen: das wäre lautes Rauschen
+  # Never route the input straight to the output: that would be loud noise
   'IEC958 In'|Line|Mic) grep -q pswitch <<<"$info" && amixer -q -c "$C" sset "$n" mute 2>/dev/null;; esac
 done
 exit 0

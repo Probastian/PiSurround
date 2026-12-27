@@ -1,4 +1,4 @@
-"""Stereo-Verteilung und Nachtmodus."""
+"""Stereo distribution and night mode."""
 from homeassistant.components.select import SelectEntity
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
@@ -29,7 +29,7 @@ class UpmixSelect(PiSurroundEntity, SelectEntity):
 
 
 class NightSelect(PiSurroundEntity, SelectEntity):
-    """Leises lauter, Lautes leiser."""
+    """Quiet parts louder, loud parts quieter."""
     _attr_options = ["off", "low", "medium", "high"]
 
     @property

@@ -1,5 +1,5 @@
 [Unit]
-Description=PiSurround Steuerung (Web, Home Assistant, Knopf, IR)
+Description=PiSurround control (web, Home Assistant, knobs, IR)
 After=pisurround-data.service
 [Service]
 User=pisurround

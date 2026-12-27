@@ -9,24 +9,24 @@
 
 #define PA 0xF872
 #define PB 0x4E1F
-#define PCM_CONFIRM 8192      // so viele Frames ohne Preamble, bevor PCM hörbar wird (170 ms)
-#define STREAM_TIMEOUT 9600   // Datenstrom weg: 200 ms ohne Burst
+#define PCM_CONFIRM 8192      // frames without a preamble before PCM becomes audible (170 ms)
+#define STREAM_TIMEOUT 9600   // bitstream gone: 200 ms without a burst
 #define MAXPAY 65536
-#define NOISE_FAST 96         // 2 ms im laufenden PCM-Betrieb
-#define NOISE_SLOW 480        // 10 ms während der Prüfung
+#define NOISE_FAST 96         // 2 ms while PCM is playing
+#define NOISE_SLOW 480        // 10 ms while checking
 
 struct iec_dec {
     frames_cb cb; void *user;
     _Atomic int fmt;
     _Atomic unsigned long bursts, errors;
-    long since_burst;          // Frames seit letzter Preamble
-    long clean;                // Frames ohne Preamble in UNKNOWN
-    int st;                    // 0 = suche, 1 = Pc/Pd, 2 = Nutzdaten
+    long since_burst;          // frames since the last preamble
+    long clean;                // frames without a preamble in UNKNOWN
+    int st;                    // 0 = searching, 1 = Pc/Pd, 2 = payload
     int type; int need, have; uint8_t pay[MAXPAY + AV_INPUT_BUFFER_PADDING_SIZE];
     long silent;
-    // Rauschwächter
+    // noise guard
     double el, er, r1, lr; int nw; float ll, lr1;
-    // verzögerter PCM-Ausgang: erst nach Prüfung des ganzen Blocks
+    // delayed PCM output: only after the whole block has been checked
     float out[NCH * 4096];
     AVCodecContext *ctx; int ctx_type; AVPacket *pkt; AVFrame *frm;
 };
@@ -61,7 +61,7 @@ static int open_dec(iec_dec *d, int type) {
     avcodec_free_context(&d->ctx);
     const AVCodec *c = avcodec_find_decoder(type == 1 ? AV_CODEC_ID_AC3 : AV_CODEC_ID_DTS);
     if (!c || !(d->ctx = avcodec_alloc_context3(c))) return -1;
-    d->ctx->thread_count = 1;            // Threads würden Latenz kosten
+    d->ctx->thread_count = 1;            // threads would cost latency
     d->ctx->flags |= AV_CODEC_FLAG_LOW_DELAY;
     if (avcodec_open2(d->ctx, c, NULL) < 0) { avcodec_free_context(&d->ctx); return -1; }
     d->ctx_type = type; return 0;
@@ -106,8 +106,8 @@ static void decode(iec_dec *d) {
     }
 }
 
-// Datenstrom als PCM klingt wie lautes weisses Rauschen: weder benachbarte Samples
-// noch linker und rechter Kanal hängen zusammen. Bei Musik ist beides praktisch nie der Fall.
+// A bitstream played as PCM sounds like loud white noise: neither neighbouring samples
+// nor the left and right channel are correlated. With music, that practically never happens for both.
 static int noise_window(iec_dec *d, float l, float r, int running) {
     d->el += l*l; d->er += r*r; d->r1 += l*d->ll + r*d->lr1; d->lr += l*r; d->ll = l; d->lr1 = r;
     int win = running ? NOISE_FAST : NOISE_SLOW;
@@ -137,7 +137,7 @@ void iec_feed(iec_dec *d, const int16_t *s, int n) {
                     if (d->type != 1) d->type = 11;
                 } else {
                     d->st = 0;
-                    // 0 = Null, 3 = Pause: Format beibehalten. Alles andere können wir nicht.
+                    // 0 = null, 3 = pause: keep the format. We can't handle anything else.
                     if (d->type != 0 && d->type != 3) d->fmt = FMT_UNSUPPORTED;
                     else if (f != FMT_AC3 && f != FMT_DTS) d->fmt = FMT_UNSUPPORTED;
                 }
@@ -146,12 +146,12 @@ void iec_feed(iec_dec *d, const int16_t *s, int n) {
             if (d->st == 2) {
                 uint8_t w[4] = { a >> 8, a & 255, b >> 8, b & 255 };
                 for (int k = 0; k < 4 && d->have < d->need; k++) d->pay[d->have++] = w[k];
-                // sofort dekodieren, sobald die Nutzdaten da sind, nicht erst am Burst-Ende
+                // decode as soon as the payload is complete, not at the end of the burst
                 if (d->have >= d->need) { d->st = 0; d->bursts++; decode(d); }
                 continue;
             }
             if (a == PA && b == PB) {
-                // ab hier sofort stumm: bereits gesammeltes PCM davor ist unkritisch
+                // mute from here on: PCM collected before this point is harmless
                 if (f == FMT_PCM && npcm) { d->cb(d->user, d->out, npcm, 0); npcm = 0; }
                 d->st = 1; d->since_burst = 0; d->clean = 0;
                 continue;

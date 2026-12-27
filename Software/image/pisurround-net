@@ -1,20 +1,20 @@
 #!/usr/bin/python3 -Es
-"""Netzwerk-Helfer des PiSurround-Images: WLAN, Einrichtungs-Hotspot, Name und Zeitzone.
+"""Network helper of the PiSurround image: Wi-Fi, setup hotspot, device name and time zone.
 
-Läuft als root, darum bewusst klein und nur mit Standardbibliothek. Er nimmt über einen Unix-Socket nur die Aufträge aus OPS an,
-prüft jeden Wert und ruft nur feste Programme ohne Shell auf. WLAN-Passwörter werden sofort in den Schlüssel umgerechnet;
-weder Passwort noch Schlüssel stehen im Zustand oder im Protokoll."""
+Runs as root, so it is deliberately small and uses only the standard library. Over a Unix socket it accepts only the requests in OPS,
+checks every value and only calls fixed programs without a shell. Wi-Fi passwords are turned into the key right away;
+neither password nor key ever appear in the state or the log. Errors are codes, translated by the control service (net.error.* in control/lang)."""
 import asyncio, fcntl, hashlib, json, os, re, secrets, shutil, socket, struct, sys, time
 from pathlib import Path
 
 RUN = Path(os.environ.get("PISURROUND_NET_RUN", "/run/pisurround-net")); DATA = Path(os.environ.get("PISURROUND_NET_DATA", "/data/net"))
 NETWORKD = Path(os.environ.get("PISURROUND_NETWORKD", "/run/systemd/network"))
 ADDR = "10.51.0.1"; PASSWORD = "pisurround"
-LETTERS = "ACDEFHJKLMNPRTUVWXY3479"      # ohne Zeichen, die man verwechselt: 0/O, 1/I, 2/Z, 5/S, 8/B, 6/G, Q
-TRY = 30                 # so lange darf eine Verbindung dauern
-LOST = 120               # WLAN so lange weg -> Hotspot
-AGAIN = 300              # im Hotspot so oft das WLAN probieren, solange niemand verbunden ist
-FORCED = 900             # von Hand gestarteter Hotspot
+LETTERS = "ACDEFHJKLMNPRTUVWXY3479"      # without characters that are easily confused: 0/O, 1/I, 2/Z, 5/S, 8/B, 6/G, Q
+TRY = 30                 # how long a connection attempt may take
+LOST = 120               # Wi-Fi gone for this long -> hotspot
+AGAIN = 300              # how often to retry the Wi-Fi from the hotspot while nobody is connected
+FORCED = 900             # hotspot started by hand
 
 class Bad(ValueError): pass
 def text(v, lo, hi, what):
@@ -27,18 +27,18 @@ def write(path, data, mode=0o644):
     os.chmod(t, mode); os.replace(t, path)
 
 def unescape(s):
-    """iw schreibt Sonderzeichen in WLAN-Namen als \\xNN."""
+    """iw writes special characters in network names as \\xNN."""
     b = re.sub(rb"\\x([0-9a-fA-F]{2})", lambda m: bytes([int(m[1], 16)]), s.encode("utf8", "surrogateescape"))
     return b.decode("utf8", "replace")
 def parse_scan(out):
-    """Ausgabe von 'iw dev wlan0 scan' -> [{ssid, signal 0-100, secure, ok}], stärkstes Netz zuerst."""
+    """Output of 'iw dev wlan0 scan' -> [{ssid, signal 0-100, secure, ok}], strongest network first."""
     nets = {}
     for bss in re.split(r"(?m)^BSS ", out)[1:]:
         m = re.search(r"(?m)^\tSSID: (.*)$", bss); name = unescape(m[1]) if m else ""
         if not name or "\0" in name or "\ufffd" in name: continue
         g = re.search(r"signal: (-?[\d.]+) dBm", bss); q = max(0, min(100, round(2 * (float(g[1]) + 100)))) if g else 0
         auth = " ".join(re.findall(r"Authentication suites: (.*)", bss)); secure = bool(re.search(r"(?m)^\t(RSN|WPA):", bss)) or "Privacy" in bss
-        # Nur WPA3, Firmennetze mit Benutzername und das alte WEP gehen nicht
+        # WPA3-only, company networks with a user name and old WEP don't work
         ok = not secure or bool(re.search(r"\bPSK\b", auth))
         o = nets.get(name)
         if not o or q > o["signal"]: nets[name] = {"ssid": name, "signal": q, "secure": secure, "ok": ok or bool(o and o["ok"])}
@@ -46,7 +46,7 @@ def parse_scan(out):
     return sorted(nets.values(), key=lambda n: -n["signal"])[:40]
 
 def wpa_conf(kind, country, ssid, psk=None, hidden=False, ctrl="/run/pisurround-net/wpa"):
-    """SSID als Hex und Schlüssel als 64 Hex-Zeichen: so kann keine Eingabe die Datei verändern."""
+    """SSID as hex and key as 64 hex digits: that way no input can alter the file."""
     n = [f"ssid={ssid.encode().hex()}"]
     if psk: n += [f"psk={psk}", "key_mgmt=WPA-PSK", "proto=RSN" if kind == "ap" else "proto=RSN WPA", "pairwise=CCMP" if kind == "ap" else "pairwise=CCMP TKIP"]
     else: n += ["key_mgmt=NONE"]
@@ -55,7 +55,7 @@ def wpa_conf(kind, country, ssid, psk=None, hidden=False, ctrl="/run/pisurround-
     return f"ctrl_interface={ctrl}\ncountry={country}\nupdate_config=0\n" + "network={\n" + "".join(f"\t{x}\n" for x in n) + "}\n"
 
 def dns_reply(q, addr=ADDR):
-    """Beantwortet im Hotspot jede Frage nach einer IPv4-Adresse mit dem Pi."""
+    """In the hotspot, answers every query for an IPv4 address with the Pi."""
     if len(q) < 17 or q[2] & 0x80 or struct.unpack(">H", q[4:6])[0] != 1: return None
     i = 12
     while i < len(q) and q[i]:
@@ -67,7 +67,7 @@ def dns_reply(q, addr=ADDR):
     return head + q[12:end] + (b"\xc0\x0c\0\1\0\1\0\0\0\x0a\0\4" + socket.inet_aton(addr) if a else b"")
 
 class Radio:
-    """Alles, was echte Programme und Schnittstellen anfasst. In den Tests ersetzt."""
+    """Everything that touches real programs and interfaces. Replaced in the tests."""
     def __init__(self, dev="wlan0"): self.dev, self.p, self.ctl, self.events = dev, None, None, []
     async def sh(self, *a, timeout=15):
         p = await asyncio.create_subprocess_exec(*a, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8"})
@@ -110,7 +110,7 @@ class Radio:
                 except asyncio.TimeoutError: self.p.kill(); await self.p.wait()
             self.p = None
     async def start(self, conf, network):
-        """Startet wpa_supplicant mit genau einem Netz und gibt networkd die passende Adressvergabe."""
+        """Starts wpa_supplicant with exactly one network and gives networkd the matching address setup."""
         await self.stop(); self.events = []; shutil.rmtree(RUN / "wpa", ignore_errors=True)
         write(RUN / "wpa.conf", conf, 0o600); write(NETWORKD / "20-wlan.network", network)
         await self.sh("networkctl", "reload")
@@ -137,7 +137,7 @@ class Radio:
         rc, out = await self.sh("iw", "dev", self.dev, "station", "dump"); return rc == 0 and "Station " in out
     async def country(self, cc): await self.sh("iw", "reg", "set", cc)
     def nameservers(self):
-        """networkd kennt die DNS-Server aus DHCP. Einen eigenen Auflösungsdienst gibt es nicht."""
+        """networkd knows the DNS servers from DHCP. There is no resolver service of our own."""
         out = []
         for d in sorted(Path("/sys/class/net").iterdir(), key=lambda d: not d.name.startswith("e")):
             try: t = Path("/run/systemd/netif/leases", (d / "ifindex").read_text().strip()).read_text()
@@ -159,11 +159,11 @@ class Net:
         self.cfg = {"country": "DE", "timezone": "Europe/Berlin", "ssid": None, "psk": None, "hidden": False, "done": False, "hotspot": PASSWORD, "name": None}
         try: self.cfg.update({k: v for k, v in json.loads((DATA / "net.json").read_text()).items() if k in self.cfg})
         except (OSError, ValueError, AttributeError): pass
-        # Jedes Gerät würfelt seinen Hotspot-Namen beim ersten Start selbst und behält ihn
+        # Every device rolls its own hotspot name on first boot and keeps it
         if not re.fullmatch(rf"PiSurround-[{LETTERS}]{{4}}", str(self.cfg["name"])):
             self.cfg["name"] = "PiSurround-" + "".join(secrets.choice(LETTERS) for _ in range(4))
             try: self.save()
-            except OSError as e: print("Hotspot-Name nicht gespeichert:", e.strerror)
+            except OSError as e: print("Hotspot name not saved:", e.strerror)
     def save(self): write(DATA / "net.json", json.dumps(self.cfg), 0o600)
     def state(self):
         c = self.cfg; st = self.mode == "station"
@@ -180,10 +180,10 @@ class Net:
             try: w.write(m)
             except (OSError, RuntimeError): self.clients.discard(w)
 
-    # --- Funk umschalten. Immer nur einer, siehe lock ---------------------
+    # --- Switching the radio. One at a time, see lock ---------------------
     async def hotspot(self):
         self.close_dns()
-        # vorher suchen: im Hotspot kann der Funkchip oft nicht mehr suchen
+        # scan first: many radio chips can't scan while running a hotspot
         n = await self.r.scan(False)
         if n: self.nets = n
         await self.r.country(self.cfg["country"])
@@ -192,7 +192,7 @@ class Net:
         if ok: self.open_dns()
         await self.publish()
     async def station(self, net, save=False):
-        """Verbindet und wartet auf eine Adresse. Gibt None oder den Grund des Scheiterns zurück."""
+        """Connects and waits for an address. Returns None or the reason for the failure."""
         self.close_dns(); self.mode = "off"; self.busy = net["ssid"]; self.error = None; await self.publish()
         await self.r.country(self.cfg["country"]); why = "failed"; seen = 0
         try:
@@ -216,7 +216,7 @@ class Net:
     def stored(self): return {k: self.cfg[k] for k in ("ssid", "psk", "hidden")}
 
     async def tick(self):
-        """Entscheidet einmal je Sekunde, ob umgeschaltet werden muss."""
+        """Decides once a second whether to switch."""
         if self.lock.locked(): return
         async with self.lock:
             if not self.known:
@@ -227,7 +227,7 @@ class Net:
                 if self.forced > now: await self.hotspot()
                 elif eth and now < self.retry: pass
                 elif c["ssid"]:
-                    # beim Einschalten ist der Router vielleicht auch erst am Starten: einmal lang, dann Hotspot
+                    # at power-on the router may still be booting too: one long try, then the hotspot
                     if self.lost is None: self.lost = now
                     if await self.station(self.stored()) and (self.clock() - self.lost >= LOST or self.error["code"] == "password"): await self.idle()
                 elif not (c["done"] and eth): await self.hotspot()
@@ -245,15 +245,15 @@ class Net:
             await self.publish()
     async def quiet(self): self.close_dns(); await self.r.stop(); self.mode = "off"; await self.publish()
     async def idle(self):
-        """Kein WLAN: Hotspot, ausser die Anlage hängt am Kabel. Dann später noch einmal probieren."""
+        """No Wi-Fi: hotspot, unless the device is on a cable. Then try again later."""
         if self.cfg["done"] and self.r.ethernet() and self.forced <= self.clock(): await self.quiet(); self.retry = self.clock() + 60
         else: await self.hotspot()
 
-    # --- DNS im Hotspot ---------------------------------------------------
+    # --- DNS in the hotspot ---------------------------------------------------
     def open_dns(self):
         try:
             s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.setsockopt(socket.IPPROTO_IP, 15, 1); s.setblocking(False); s.bind((ADDR, 53))     # 15 = IP_FREEBIND
-        except OSError as e: print("DNS im Hotspot aus:", e); return
+        except OSError as e: print("DNS in the hotspot is off:", e); return
         def read():
             try:
                 q, a = s.recvfrom(1024); x = dns_reply(q)
@@ -263,28 +263,28 @@ class Net:
     def close_dns(self):
         if self.dns: asyncio.get_running_loop().remove_reader(self.dns); self.dns.close(); self.dns = None
 
-    # --- Aufträge ---------------------------------------------------------
+    # --- Requests ---------------------------------------------------------
     def later(self, f, wait):
-        """Erst antworten, dann umschalten: sonst sieht das Handy die Antwort nicht mehr."""
+        """Answer first, then switch: otherwise the phone never sees the answer."""
         async def go():
             await asyncio.sleep(wait)
             async with self.lock: await f()
-        if self.job and not self.job.done(): raise Bad("Es läuft schon ein Wechsel")
+        if self.job and not self.job.done(): raise Bad("busy")
         self.job = asyncio.ensure_future(go())
     async def op_scan(self, d):
-        if not self.known: raise Bad("Kein WLAN-Chip gefunden")
+        if not self.known: raise Bad("no_wifi_chip")
         async with self.lock: n = await self.r.scan(self.mode == "hotspot")
         if n: self.nets = n
         return {"networks": self.nets, "fresh": bool(n)}
     async def op_wifi(self, d):
-        ssid = text(d.get("ssid"), 1, 32, "WLAN-Name fehlt"); pw = d.get("password", "")
+        ssid = text(d.get("ssid"), 1, 32, "ssid"); pw = d.get("password", "")
         if pw == "": psk = None
-        else: psk = derive(ssid, text(pw, 8, 63, "Das WLAN-Passwort hat 8 bis 63 Zeichen"))
+        else: psk = derive(ssid, text(pw, 8, 63, "wifi_password"))
         net = {"ssid": ssid, "psk": psk, "hidden": not any(n["ssid"] == ssid for n in self.nets)}
         async def go():
             if await self.station(net, save=True):
                 why = self.error
-                # altes WLAN behalten, wenn das neue nicht geht
+                # keep the old Wi-Fi if the new one doesn't work
                 if self.cfg["ssid"] and not await self.station(self.stored()): self.error = why; await self.publish(); return
                 await self.hotspot(); self.error = why; self.forced = self.clock() + FORCED; await self.publish()
         self.error = None; self.later(go, 3); return {}
@@ -293,25 +293,25 @@ class Net:
         self.later(go, 2); return {}
     async def op_hotspot(self, d):
         on = d.get("on")
-        if not isinstance(on, bool): raise Bad("on")
-        if not on and not self.cfg["ssid"] and not self.r.ethernet(): raise Bad("Ohne WLAN und Netzwerkkabel bleibt nur der Hotspot")
+        if not isinstance(on, bool): raise Bad("invalid")
+        if not on and not self.cfg["ssid"] and not self.r.ethernet(): raise Bad("only_hotspot")
         async def go():
             if on: self.forced = self.clock() + FORCED; self.error = None; await (self.hotspot() if self.mode != "hotspot" else self.publish())
             else:
                 self.forced = self.retry = 0; self.lost = None; self.cfg["done"] = True; self.save(); await self.quiet()
         self.later(go, 1); return {}
     async def op_hotspot_password(self, d):
-        self.cfg["hotspot"] = text(d.get("password"), 8, 63, "Das Hotspot-Passwort hat 8 bis 63 Zeichen")
-        if not self.cfg["hotspot"].isascii(): raise Bad("Im Hotspot-Passwort bitte keine Umlaute")
+        self.cfg["hotspot"] = text(d.get("password"), 8, 63, "hotspot_password")
+        if not self.cfg["hotspot"].isascii(): raise Bad("hotspot_ascii")
         self.save(); return {}
     async def op_region(self, d):
         cc, tz = d.get("country", self.cfg["country"]), d.get("timezone", self.cfg["timezone"])
-        if not isinstance(cc, str) or not re.fullmatch(r"[A-Z]{2}", cc): raise Bad("Land")
-        if not isinstance(tz, str) or not re.fullmatch(r"[A-Za-z]+(/[A-Za-z0-9_+-]+){0,2}", tz) or not Path("/usr/share/zoneinfo", tz).is_file(): raise Bad("Zeitzone")
+        if not isinstance(cc, str) or not re.fullmatch(r"[A-Z]{2}", cc): raise Bad("country")
+        if not isinstance(tz, str) or not re.fullmatch(r"[A-Za-z]+(/[A-Za-z0-9_+-]+){0,2}", tz) or not Path("/usr/share/zoneinfo", tz).is_file(): raise Bad("timezone")
         self.cfg.update(country=cc, timezone=tz); self.save(); l = DATA / "localtime.tmp"; l.unlink(missing_ok=True); l.symlink_to(Path("/usr/share/zoneinfo", tz)); os.replace(l, DATA / "localtime"); return {}
     async def op_name(self, d):
         n = d.get("name")
-        if not isinstance(n, str) or not re.fullmatch(r"[\w \-+.]{1,30}", n) or n != n.strip(): raise Bad("Name")
+        if not isinstance(n, str) or not re.fullmatch(r"[\w \-+.]{1,30}", n) or n != n.strip(): raise Bad("name")
         f = DATA / "name.env"; new = f'NAME="{n}"\n'
         try: old = f.read_text()
         except OSError: old = None
@@ -329,11 +329,11 @@ class Net:
                 k = None
                 try:
                     d = json.loads(line); k = d.pop("id", None); op = d.pop("op", None)
-                    if op not in OPS: raise Bad("Auftrag unbekannt")
+                    if op not in OPS: raise Bad("unknown_request")
                     a = {"ok": True, **await getattr(self, "op_" + op)(d)}
                 except Bad as e: a = {"ok": False, "error": str(e)}
-                except (ValueError, AttributeError, TypeError): a = {"ok": False, "error": "Ungültiger Auftrag"}
-                except OSError as e: a = {"ok": False, "error": "Speichern fehlgeschlagen"}; print("Fehler:", e.strerror)
+                except (ValueError, AttributeError, TypeError): a = {"ok": False, "error": "invalid"}
+                except OSError as e: a = {"ok": False, "error": "not_saved"}; print("Error:", e.strerror)
                 w.write((json.dumps({**a, "id": k}) + "\n").encode()); await w.drain(); await self.publish()
         except (OSError, ValueError): pass
         finally: self.clients.discard(w); w.close()
@@ -343,12 +343,12 @@ async def main():
     import grp, signal
     RUN.mkdir(parents=True, exist_ok=True); net = Net(Radio()); path = RUN / "net.sock"; path.unlink(missing_ok=True)
     os.umask(0o077); srv = await asyncio.start_unix_server(net.serve, str(path), limit=8192)
-    os.chown(path, 0, grp.getgrnam("pisurround").gr_gid); os.chmod(path, 0o660)          # nur der Steuerungsdienst darf herein
+    os.chown(path, 0, grp.getgrnam("pisurround").gr_gid); os.chmod(path, 0o660)          # only the control service may connect
     stop = asyncio.Event(); [asyncio.get_running_loop().add_signal_handler(s, stop.set) for s in (signal.SIGTERM, signal.SIGINT)]
     async def loop():
         while True:
             try: await net.tick()
-            except Exception as e: print("Fehler:", type(e).__name__, e)
+            except Exception as e: print("Error:", type(e).__name__, e)
             await asyncio.sleep(1 if net.known else .3)
     t = asyncio.ensure_future(loop()); await stop.wait(); t.cancel(); await net.r.stop()
 

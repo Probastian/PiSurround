@@ -1,4 +1,4 @@
-"""Der Verstärker als Media-Player: Lautstärke, Stumm, Quelle und Klangprofil."""
+"""The device as a media player: volume, mute, source and sound profile."""
 from __future__ import annotations
 
 from typing import Any
@@ -28,7 +28,7 @@ class PiSurroundPlayer(PiSurroundEntity, MediaPlayerEntity):
     _attr_device_class = MediaPlayerDeviceClass.RECEIVER
     _attr_source_list = list(SOURCES.values())
     _attr_volume_step = 0.02
-    # Start/Pause gibt es bewusst nicht: das steuert das Gerät, das den Ton schickt
+    # No play/pause on purpose: that is up to the device sending the sound
     _attr_supported_features = (
         MediaPlayerEntityFeature.VOLUME_SET
         | MediaPlayerEntityFeature.VOLUME_STEP
@@ -55,7 +55,7 @@ class PiSurroundPlayer(PiSurroundEntity, MediaPlayerEntity):
 
     @property
     def app_name(self) -> str | None:
-        """Bei "Auto" sieht man so auch neben einem Titel, woher er kommt."""
+        """With "Auto", this shows where a track comes from."""
         return SOURCES.get(self.coordinator.data["status"].get("source")) if self._track else None
 
     @property
@@ -84,7 +84,7 @@ class PiSurroundPlayer(PiSurroundEntity, MediaPlayerEntity):
 
     @property
     def media_title(self) -> str | None:
-        """Titel, falls die Quelle einen meldet. Sonst der Name der Quelle, die tatsächlich spielt."""
+        """The title if the source reports one, otherwise the name of the source that is actually playing."""
         if self._track:
             return self._track["title"]
         return SOURCES.get(self.coordinator.data["status"].get("source")) if self.state is MediaPlayerState.PLAYING else None

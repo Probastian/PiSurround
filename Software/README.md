@@ -1,0 +1,192 @@
+# PiSurround software
+
+TV sound comes in optically, three headphone-style jacks go through adapter cables to the six RCA inputs of your subwoofer or amplifier.
+Plus AirPlay, Bluetooth, Spotify Connect, web interface and Home Assistant.
+
+```
+TV optical ─► sound card ─► detect PCM/Dolby/DTS ─► decoder ────┐
+AirPlay, Spotify, Bluetooth ─► loopback ────────────────────────┼─► clock matching ─► DSP ─► sound card ─► 3x jack
+Phone, Home Assistant, knobs, IR ────► control (Python) ────────┘     pisurroundd (C)
+```
+
+**Status:** decoder, switching, clock matching, sound controls, web API and interface are tested on a PC with real Dolby and DTS streams.
+The image boots in the Pi 3 emulator up to setup mode. **Never run on real hardware:** sound card, installer, AirPlay, Bluetooth, Spotify,
+titles, display, knobs and IR. The Home Assistant integration ran against a real Home Assistant, but not yet with a Pi on the network.
+
+## Getting started
+
+Parts and wiring are in the [parts list](../BOM).
+
+1. **Check your Pi.** `cat /proc/device-tree/model`. 3B, 3B+ and 4B work.
+2. **Set up the software**, either with [your own image](#build-the-image) or [on Raspberry Pi OS](#install-on-raspberry-pi-os).
+3. **Test the card.** This decides whether the project works at all. Log in over SSH and run:
+   ```
+   sudo systemctl stop pisurround-engine
+   sudo pisurround-cardtest
+   sudo systemctl start pisurround-engine
+   ```
+   Keep the subwoofer switched off. If the result isn't "GOOD", return the card.
+   **Only open the card after a "GOOD".** You probably can't return it afterwards.
+   The slim image has no test program, there the wizard's "Sound from the TV" step has to show "Dolby Digital".
+4. **Start quietly.** Subwoofer to minimum, then open the web interface and check every test tone.
+   The wizard fixes swapped channels, no replugging needed.
+5. **Enter your room:** drag the speakers and your seat.
+6. **Open the card, print the two test parts first** and only then the rest, see [`CAD`](../CAD).
+
+### Connections
+
+| Jack on the card | RCA plug | Input |
+|---|---|---|
+| FRONT | white / red | Front L / R |
+| SURROUND | white / red | Rear L / R |
+| CENTER / BASS | white / red | Center / Sub, swap if needed |
+
+HEADPHONES, LINE-IN and BACK stay empty.
+
+## Build the image
+
+A slim system of its own with a setup wizard. The build runs in a container, on a Mac with Apple silicon without emulation:
+
+```
+colima start --cpu 6 --memory 8            # or Docker Desktop
+Software/image/build-image.sh              # result: build/PiSurround.img.xz
+```
+
+The first build fetches and compiles everything, later ones reuse it. `--release` makes the file smaller, `--fresh` fetches the Ubuntu packages again for security updates.
+
+1. Write it to the card with Raspberry Pi Imager as a custom image. Answer the question about customisation with **No**.
+2. Switch on. The display shows the Wi-Fi name (`PiSurround-` and four characters, different on every device) and the password (`pisurround`).
+3. Join it. The wizard opens by itself, otherwise go to `http://10.51.0.1`: first language, Wi-Fi, name and time zone, then audio.
+
+SSH is off until a file `authorized_keys` with your public key is on the boot partition. There is no default system password.
+
+## Install on Raspberry Pi OS
+
+Write **Raspberry Pi OS Lite, 64-bit** with Wi-Fi and SSH, copy this folder to the Pi, then:
+
+```
+./install.sh            # add --lang=de for German, --spotify for Spotify (uses a third-party package source)
+sudo reboot
+```
+
+Then open `http://<name>.local:8080`. Other options: `--name=LivingRoom`, `--display=3.12`, `--encoder-steps=2`, `--no-airplay`, `--no-bluetooth`. Safe to run again.
+
+## PS5
+
+Optical carries either stereo or compressed 5.1. Uncompressed 5.1 doesn't fit. Try both:
+
+| | PS5 audio format | TV digital output | Result |
+|---|---|---|---|
+| **Fast** | Linear PCM | PCM | stereo, spread to 5.1 by the Pi |
+| **Spatial** | Dolby Digital | Bitstream/Passthrough | real 5.1, more delay |
+
+This box's share, calculated with the default buffers: about 15 ms for PCM, about 35 ms for Dolby. Encoding in the PS5 and processing
+in the TV come on top. If nothing crackles, you can go faster with `-p 64`. If it crackles: `-n 4`. Both go into `ENGINE_OPTS` in `/etc/default/pisurround`.
+
+## Using it
+
+- **Right knob:** turn = volume, press = mute, long press = next profile
+- **Left knob:** turn = pick a source, applied after just under a second. Press once = status, press again = menu.
+  Long press = one level back
+- **Title and artist** from AirPlay, Spotify and Bluetooth appear on the display, in the web interface and in Home Assistant.
+  Long titles scroll. Characters without a matching font, such as Japanese, show up as boxes
+- **Display:** completely off until you use a knob, off again after 8 seconds. With "On new song" it also lights up for 6 seconds with every new song
+- **Menu:** sound profile, night mode, voices, bass, treble, loudness, levels, TV delay, stereo spread, test tones,
+  Bluetooth pairing, display, language, network, info, shut down
+- **Remote control:** teach it any infrared remote in the web interface
+- **Pair Bluetooth:** in the menu on the device or with `sudo pisurround-pair`, open for two minutes
+- **Automatic source:** whatever started last plays. After a 3 s pause it goes back.
+- **AirPlay:** the packaged version speaks AirPlay 1, so no multiroom. AirPlay 2 has to be compiled by hand.
+
+## Web interface
+
+`http://<name>.local:8080`, made for the phone. The home page has source, sound profile and, fixed at the bottom, the volume.
+Everything else is under "Settings": room, speakers, sound profiles, sources, equalizer, remote control, display, Home Assistant, device and network.
+
+**No password:** anyone on your Wi-Fi can use and change the device, also through the API. The check for other websites only protects
+the browser. Never forward its port on the router, and keep guests on the guest Wi-Fi.
+
+## Sound
+
+| Function | Effect |
+|---|---|
+| Night mode, 3 levels | quiet parts louder, loud parts quieter. On by default in the "Night" profile |
+| Boost voices | speech range of the center, up to +9 dB |
+| Bass, treble | tone controls for all speakers |
+| Loudness | raises bass and a little treble the quieter you listen |
+| Equalizer | 8 bands per speaker, also "everything below" and "everything above", compare without changes |
+| Subwoofer | crossover, effects level, subsonic filter, polarity |
+| Room | distances and levels from the sketch |
+| Sources | level per source, delay TV sound by up to 200 ms |
+
+Apart from the TV delay you set yourself, none of it adds latency.
+
+## Home Assistant
+
+The device appears as a media player. You don't need an MQTT broker.
+
+1. Copy `homeassistant/custom_components/pisurround` to `config/custom_components/pisurround` in Home Assistant.
+2. Restart Home Assistant.
+3. PiSurround should show up as discovered under "Settings", "Devices & services". If not: "Add integration",
+   search for PiSurround, enter the address of the Pi and port 8080.
+
+HACS only works once the contents of `homeassistant/` are in a GitHub repository of their own, added there as a custom repository.
+
+| You get | It does |
+|---|---|
+| Media player | volume, mute, source, sound profile (as "sound mode"), state, title, artist and album |
+| Selects | spread stereo across the speakers, night mode |
+| Numbers | levels of center, subwoofer and rear speakers, voices, bass, treble |
+| Sensors | audio format from the TV, sound card problem |
+
+Play and pause are missing because the Pi doesn't control the player. Changes arrive immediately.
+Requires Home Assistant 2026.2. Only 2026.10.4 is tested. The built-in profiles are called `movie`, `gaming`, `music`, `party` and `night` in every language.
+
+**Prefer MQTT?** Settings, Home Assistant, "Use MQTT instead". Pick only one of the two ways, or the device shows up twice.
+
+HTTP works too: `curl -H 'Content-Type: application/json' -d '{"volume":30}' http://<name>.local:8080/api/set`
+
+## Protection against loud noise
+
+A Dolby stream played as normal sound is full-scale noise. Against that:
+- muted until 170 ms have passed that are certainly not a bitstream
+- muted at once if it looks like noise; if the start of a block is missing, up to 2.7 ms can get through
+- volume ceiling (-10 dB), limiter and quiet start
+
+## Displays
+
+**Small display (2.23"):** on the back it has a long socket strip and an angled strip with seven pins. Use the seven pins and
+seven female to female jumper wires, the long strip stays empty. Follow the labels. It is set to SPI at the factory, nothing to solder.
+
+**Large display (3.12", 256x64, SSD1322):** select it with `./install.sh --display=3.12`. DC and RESET are swapped there: DC on GPIO 25 (pin 22),
+RESET on GPIO 24 (pin 18). The module has to be set to **4-wire SPI**, usually with small resistors on the back. Connect 3.3 V only,
+unless the seller explicitly says otherwise.
+
+## Troubleshooting
+
+- **Only every second click counts:** `./install.sh --encoder-steps=2` (encoders with 30 detents). If every click then jumps two steps, install again without the option.
+- **Knob turns the wrong way:** swap A and B.
+- **Display is upside down:** set `PISURROUND_OLED_FLIP=1` in `/etc/default/pisurround`.
+- **Display stays dark:** `journalctl -u pisurround-control | grep -i display`, then check the wires, above all DC and RST. With the 3.12" module also the SPI jumpers.
+- **Picture shifted by four pixels or cut off at the edge:** set `PISURROUND_OLED_OFFSET=0` in `/etc/default/pisurround`. Waveshare
+  names the chip SSD1305 in one place and SSD1309 in another for the same display, so the columns may be placed differently.
+
+`journalctl -u pisurround-engine -u pisurround-control -f` and `cat /proc/asound/cards`
+
+## Development
+
+```
+make -C engine && python3 -m pytest tests                 # engine and control: ffmpeg, pytest, aiohttp
+python3 tests/gallery.py display.png en                   # every screen of the small display as a picture
+python3 tests_ui/check_ui.py screenshots                  # web interface in every language: playwright with Chromium
+python3 -m pytest -c /dev/null --rootdir=tests_ha -o asyncio_mode=auto tests_ha
+```
+The last one needs an environment of its own with pytest-homeassistant-custom-component.
+
+### Adding a language
+
+1. Copy [`control/lang/en.json`](control/lang/en.json) to `control/lang/<code>.json`, for example `fr.json`, and translate the values. Words in `{braces}` stay as they are.
+2. For Home Assistant, do the same with `homeassistant/custom_components/pisurround/translations/en.json`.
+3. Run `python3 -m pytest tests/test_i18n.py`. It fails if a text is missing.
+
+Display, menu, web interface and wizard pick up the file by themselves.

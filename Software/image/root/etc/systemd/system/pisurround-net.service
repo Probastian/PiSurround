@@ -1,5 +1,5 @@
 [Unit]
-Description=WLAN, Einrichtungs-Hotspot und Name
+Description=Wi-Fi, setup hotspot and device name
 After=pisurround-data.service dbus.service systemd-networkd.service pisurround-control.service
 Wants=systemd-networkd.service
 [Service]

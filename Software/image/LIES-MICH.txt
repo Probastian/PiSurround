@@ -1,7 +1,0 @@
-PiSurround
-
-1. Karte in den Pi, einschalten.
-2. Mit dem WLAN "PiSurround-...." verbinden (Name auf dem Display). Passwort: pisurround
-3. Der Assistent geht von selbst auf, sonst http://10.51.0.1 im Browser.
-
-SSH: eine Datei "authorized_keys" mit deinem oeffentlichen Schluessel hier ablegen. Ohne die Datei bleibt SSH aus.

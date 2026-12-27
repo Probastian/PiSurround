@@ -1,5 +1,5 @@
 [Unit]
-Description=Optischen Eingang und Pegel der Soundkarte einstellen
+Description=Set the sound card's optical input and levels
 DefaultDependencies=no
 [Service]
 Type=oneshot

@@ -1,5 +1,5 @@
 [Unit]
-Description=PiSurround Steuerung (Web, Home Assistant, Knopf, IR)
+Description=PiSurround control (web, Home Assistant, knobs, IR)
 Wants=pisurround-engine.service network-online.target
 After=pisurround-engine.service network-online.target
 [Service]

@@ -1,5 +1,5 @@
 [Unit]
-Description=SSH, nur mit Schlüssel von der Boot-Partition
+Description=SSH, only with a key from the boot partition
 After=pisurround-control.service pisurround-net.service
 [Service]
 RuntimeDirectory=pisurround-ssh

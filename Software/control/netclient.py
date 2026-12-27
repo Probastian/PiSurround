@@ -1,22 +1,23 @@
-"""Verbindung zum Netzwerk-Helfer (nur im fertigen Image). Fehlt der Helfer, bleibt state None und die Oberfläche
-zeigt nichts davon. Der Helfer hat Root-Rechte und kennt nur eine feste Liste von Aufträgen, siehe image/pisurround-net."""
+"""Connection to the network helper (only in the ready-made image). Without the helper, state stays None and the interface
+shows nothing of it. The helper has root rights and only knows a fixed list of requests, see image/pisurround-net."""
 import asyncio, ipaddress, json, os, re
+from i18n import DEFAULT, Err, table
 
 SOCKET = os.environ.get("PISURROUND_NET_SOCKET", "/run/pisurround-net/net.sock")
-WEB = ("scan", "wifi", "forget", "hotspot", "hotspot_password", "region", "finish")      # aus dem Browser erlaubt
+WEB = ("scan", "wifi", "forget", "hotspot", "hotspot_password", "region", "finish")      # allowed from the browser
 OWN_NAMES = re.compile(r"[a-z0-9-]+(\.(local|lan|home|internal|fritz\.box|home\.arpa|localdomain))?", re.I)
 
 class Net:
     def __init__(self, ctl, path=SOCKET): self.c, self.path, self.state, self.w, self.wait, self.n = ctl, path, None, None, {}, 0
     async def request(self, op, **args):
-        if not self.w: raise ValueError("Netzwerk-Dienst nicht erreichbar")
+        if not self.w: raise Err("net.error.unreachable")
         self.n += 1; k = self.n; f = self.wait[k] = asyncio.get_running_loop().create_future()
         try:
             self.w.write((json.dumps({**args, "op": op, "id": k}) + "\n").encode()); await self.w.drain()
             a = await asyncio.wait_for(f, 20)
-        except (OSError, asyncio.TimeoutError): raise ValueError("Netzwerk-Dienst antwortet nicht")
+        except (OSError, asyncio.TimeoutError): raise Err("net.error.timeout")
         finally: self.wait.pop(k, None)
-        if not a.get("ok"): raise ValueError(a.get("error") or "Netzwerk-Fehler")
+        if not a.get("ok"): k = f"net.error.{a.get('error')}"; raise Err(k if k in table(DEFAULT) else "net.error.failed")
         return a
     async def run(self):
         while True:
@@ -36,19 +37,19 @@ class Net:
                     if not f.done(): f.set_result({"ok": False})
             await asyncio.sleep(1 if self.state is None else .3)
     def public(self):
-        """Für Browser und Home Assistant: ohne das Hotspot-Passwort."""
+        """For browser and Home Assistant: without the hotspot password."""
         if not self.state: return None
         s = {k: v for k, v in self.state.items() if k != "hotspot"}
         s["hotspot"] = {k: v for k, v in self.state["hotspot"].items() if k != "password"} if self.state.get("hotspot") else None
         return s
     def foreign(self, host):
-        """Im Hotspot fragt das Handy nach fremden Seiten, um Internet zu suchen. Diese Fragen landen beim Assistenten."""
+        """In the hotspot, phones ask for other sites to look for internet access. Those requests end up at the setup wizard."""
         h = (self.state or {}).get("hotspot")
         if not h: return None
-        return None if own_host(host) else f"http://{h['address']}/#assistent"
+        return None if own_host(host) else f"http://{h['address']}/#wizard"
 
 def own_host(host):
-    """Nur Adressen, die ein Gerät im Heimnetz haben kann. Schützt die Netzwerk-Aufträge vor fremden Webseiten mit umgebogenem DNS."""
+    """Only addresses a device on a home network can have. Protects the network requests from other websites using DNS rebinding."""
     name = re.sub(r":\d+$", "", host or "").strip("[]")
     try: ipaddress.ip_address(name); return True
     except ValueError: return bool(OWN_NAMES.fullmatch(name))

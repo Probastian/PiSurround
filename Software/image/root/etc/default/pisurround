@@ -1,5 +1,5 @@
-# Der Name kommt aus /etc/modprobe.d/pisurround.conf und ist immer gleich, egal an welcher Buchse die Karte steckt
+# The name comes from /etc/modprobe.d/pisurround.conf and is always the same, whichever port the card is plugged into
 CARD=surround
-# Latenz: -p Blockgrösse, -n Blöcke im Ausgang, -m/-M Reserve für PCM/Dolby (Frames, 48 = 1 ms)
+# Latency: -p block size, -n blocks in the output, -m/-M margin for PCM/Dolby (frames, 48 = 1 ms)
 ENGINE_OPTS="-p 128 -n 3 -m 192 -M 288"
-# Display: ohne Eintrag das 2,23"-HAT, für das 3,12" mit SSD1322: PISURROUND_OLED=ssd1322
+# Display: the 2.23" HAT unless set otherwise. For the 3.12" with SSD1322: PISURROUND_OLED=ssd1322

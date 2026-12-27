@@ -1,19 +1,19 @@
-Anzahl;Teil;Shop;Stueckpreis_EUR;Hinweis
-1;Raspberry Pi 3B, 3B+ oder 4B;vorhanden;;
-1;LogiLink UA0099;reichelt;35,39;Zuerst testen, dann öffnen
-1;"Waveshare 2.23"" OLED HAT 128x32 (OLED-223W)";BerryBase;13,90;
-2;Drehgeber Bourns PEC11R-4215F-S0024;BerryBase;2,50;
-1;IR-Empfänger TSOP38238 oder TSOP4838;BerryBase;0,80;optional
-1;Toslink-Kabel 1,5 m;BerryBase;2,05;
-1;Steckbrücken Buchse-Buchse, 40 Stück;BerryBase;1,60;7 benötigt
-13;Steckbrücke Buchse auf offenes Ende;;;
-3;3,5-mm-Klinke auf 2x Cinch-Stecker;;4,00;geschätzt
-1;USB-Kabel A auf B, 30 bis 50 cm;;;A-Stecker seitlich gewinkelt, höchstens 20 mm vorstehend
-1;Netzteil passend zum Pi;;;
-1;microSD-Karte ab 16 GB;;;
-4;Linsenkopfschraube für Kunststoff M3 x 20;;;Deckel
-2;Linsenkopfschraube für Kunststoff M3 x 10;;;Klemmen der Soundkarte
-3;Linsenkopfschraube für Kunststoff M3 x 8;;;Displayklemmen
-4;Schraube für Kunststoff M2,5 x 6;;;Raspberry Pi
-4;Gummifuß selbstklebend 12 x 5,5 mm;;;
-6;Kabelbinder 2,5 bis 3,6 mm breit;;;
+Quantity,Part,Shop,Unit price EUR,Note
+1,"Raspberry Pi 3B, 3B+ or 4B",already there,,
+1,LogiLink UA0099,reichelt,35.39,test it before you open it
+1,"Waveshare 2.23"" OLED HAT 128x32 (OLED-223W)",BerryBase,13.90,
+2,Rotary encoder Bourns PEC11R-4215F-S0024,BerryBase,2.50,
+1,IR receiver TSOP38238 or TSOP4838,BerryBase,0.80,optional
+1,Toslink cable 1.5 m,BerryBase,2.05,
+1,"Jumper wires female to female, 40 pcs",BerryBase,1.60,7 needed
+13,Jumper wire female to open end,,,
+3,3.5 mm jack to 2x RCA plug,,4.00,estimated
+1,"USB cable A to B, 30 to 50 cm",,,"A plug angled to the side, sticking out 20 mm at most"
+1,Power supply for the Pi,,,
+1,"microSD card, 16 GB or more",,,
+4,Pan head screw for plastic M3 x 20,,,lid
+2,Pan head screw for plastic M3 x 10,,,sound card clamps
+3,Pan head screw for plastic M3 x 8,,,display clamps
+4,Screw for plastic M2.5 x 6,,,Raspberry Pi
+4,"Rubber foot, self-adhesive, 12 x 5.5 mm",,,
+6,"Cable tie, 2.5 to 3.6 mm wide",,,

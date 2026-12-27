@@ -1,5 +1,5 @@
 [Unit]
-Description=Bluetooth-Kopplung vom Gerät aus öffnen
+Description=Open Bluetooth pairing from the device
 [Service]
 Type=oneshot
 ExecStartPre=/usr/bin/rm -f /run/pisurround-control/pair

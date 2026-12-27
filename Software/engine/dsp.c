@@ -47,7 +47,7 @@ void dsp_apply(dsp_state *s, const dsp_params *p) {
     if (all || p->treble_db != o->treble_db) for (int c = 0; c < NCH; c++) shelf(&s->treb[c], 6000, p->treble_db, .8, 1);
     if (all || p->dialog_db != o->dialog_db) for (int c = 0; c < NCH; c++) peaking(&s->dia[c], 2500, p->dialog_db, .7);
     if (all || p->subsonic_hz != o->subsonic_hz) highpass(&s->subs, p->subsonic_hz > 0 ? p->subsonic_hz : 20, M_SQRT1_2);
-    // Loudness: je leiser, desto mehr Bass; in halben dB, damit beim Drehen nichts knistert
+    // Loudness: the quieter, the more bass; in half dB steps so turning the knob never crackles
     float under = p->loudness ? p->loud_ref_db - fminf(p->volume_db, p->max_db) : 0;
     float lb = roundf(fminf(fmaxf(under * .35f, 0), 9) * 2) / 2, lh = roundf(fminf(fmaxf(under * .12f, 0), 3) * 2) / 2;
     if (all || lb != s->lb) for (int c = 0; c < NCH; c++) shelf(&s->lo[c], 100, lb, .7, 0);
@@ -79,14 +79,14 @@ void dsp_process(dsp_state *s, const float *in, const unsigned char *multi, floa
     const float tv = target_vol(p), lfeg = db(p->lfe_db), rel = 1.f / (0.15f * FS);
     float tg[NCH]; for (int c = 0; c < NCH; c++) tg[c] = db(p->gain_db[c]) * p->polarity[c];
     float mingr = 1;
-    // Nachtmodus: ab -36 dBFS wird gestaucht, danach alles angehoben. Kein Vorausblick, also keine Latenz.
+    // Night mode: compress above -36 dBFS, then raise everything. No look-ahead, hence no latency.
     static const float RATIO[4] = {1, .55f, .4f, .28f}; const float slope = 1 - RATIO[p->night & 3], thr = 36, mk = db(thr * slope * .55f);
     const float ca = 1 - expf(-1 / (.004f * FS)), cr = 1 - expf(-1 / (.35f * FS)), trim = db(p->trim_db); float cg = s->comp;
     const int tone = !p->eq_off;
     for (int i = 0; i < n; i++, in += NCH, out += NCH) {
         s->trim += (trim - s->trim) * .002f;
         double x[NCH]; for (int c = 0; c < NCH; c++) x[c] = isfinite(in[c]) ? in[c] * s->trim : 0;
-        // Rückkanal-Filter laufen immer mit, damit beim Umschalten nichts knackt
+        // The rear channel filters always run so switching never clicks
         double L = x[FL], R = x[FR], diff = run(&s->upr, run(&s->upl, (L - R) * .5));
         s->sd[s->sdpos] = diff; s->sdpos = (s->sdpos + 1) % 480; double sd = s->sd[s->sdpos]; // 10 ms
         if (!multi[i]) {
@@ -103,7 +103,7 @@ void dsp_process(dsp_state *s, const float *in, const unsigned char *multi, floa
             if (!(i & 15)) { float over = 10 * log10f((float)s->cenv + 1e-12f) + thr; cg = over > 0 ? db(-over * slope) * mk : mk; }
         } else { s->cenv = 0; cg = 1; }
         s->comp += (cg - s->comp) * .01f; for (int c = 0; c < NCH; c++) x[c] *= s->comp;
-        // Filter laufen auch neutral mit, damit Umschalten nicht knackt
+        // Filters run even when neutral so switching never clicks
         int center = multi[i] || p->upmix != UP_STEREO;
         for (int c = 0; c < NCH; c++) {
             double y = run(&s->hi[c], run(&s->lo[c], x[c])); x[c] = y;
@@ -135,7 +135,7 @@ void dsp_process(dsp_state *s, const float *in, const unsigned char *multi, floa
             out[c] = y; float a = fabsf(y); if (a > pk) pk = a;
         }
         s->dpos = (s->dpos + 1) % MAXDELAY;
-        // Limiter auf alle Kanäle gemeinsam: Raumeindruck bleibt, nichts übersteuert
+        // One limiter for all channels: the sound stage stays put and nothing clips
         float want = pk > .95f ? .95f / pk : 1;
         if (want < s->lim) s->lim = want; else s->lim += (want - s->lim) * rel;
         if (s->lim < mingr) mingr = s->lim;

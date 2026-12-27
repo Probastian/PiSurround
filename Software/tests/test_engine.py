@@ -1,4 +1,4 @@
-"""Prüft Dekoder, Umschaltung, Taktanpassung und DSP mit echten Dolby-/DTS-Strömen aus ffmpeg."""
+"""Checks decoder, switching, clock matching and DSP with real Dolby/DTS streams made by ffmpeg."""
 import subprocess, os
 import numpy as np, pytest
 HERE = os.path.dirname(__file__); BIN = os.path.join(HERE, "..", "engine", "pisurround-offline")
@@ -34,7 +34,7 @@ def test_channels_in_right_place(tmp_path, streams, codec):
     x, st, _ = run(tmp_path, "decode", streams[codec])
     assert int(st["bursts"]) > 500 and int(st["errors"]) == 0
     for c, f in enumerate(FREQ.values()):
-        got, lvl = freq(x[SR:3*SR, c]); assert abs(got-f) < 2, (c, got); # ffmpegs experimenteller DTS-Encoder dämpft den LFE selbst
+        got, lvl = freq(x[SR:3*SR, c]); assert abs(got-f) < 2, (c, got); # ffmpeg's experimental DTS encoder attenuates the LFE itself
         assert abs(lvl-20*np.log10(.25)) < (4 if codec == "dts" and c == 3 else 1), (c, lvl)
 
 def test_pcm_bit_exact(tmp_path):
@@ -43,12 +43,12 @@ def test_pcm_bit_exact(tmp_path):
 
 @pytest.mark.parametrize("codec", ["ac3", "dts"])
 def test_bitstream_never_audible(tmp_path, streams, codec):
-    """PCM -> Dolby -> PCM, auch Einstieg mitten im Datenblock: keine Rauschspitzen."""
+    """PCM -> Dolby -> PCM, also joining in the middle of a block: no noise bursts."""
     raw = streams[codec]
     for cut in (0, 2*777, 2*1500):
         data = np.concatenate([pcm(1, amp=.1), raw[cut:cut+4*SR*2], pcm(1, amp=.1)])
         x, st, log = run(tmp_path, "decode", data)
-        # Fehlt der Blockanfang, sind höchstens 2,7 ms bis zur Erkennung möglich; sonst gar nichts
+        # If the start of the block is missing, up to 2.7 ms may pass before detection; otherwise nothing at all
         loud = int((np.abs(x[:, :2]).max(1) > .32).sum()); assert loud <= (0 if cut == 0 else 128), (cut, loud, log)
         assert int(st["bursts"]) > 100
 
@@ -57,7 +57,7 @@ def test_start_inside_burst(tmp_path, streams):
 
 @pytest.mark.parametrize("gain", [.7, .25, .1])
 def test_corrupted_stream_stays_quiet(tmp_path, streams, gain):
-    """Karte verändert den Pegel: keine Preamble mehr erkennbar. Dann muss es stumm bleiben."""
+    """The card changes the level: no preamble left to detect. It must stay silent then."""
     x, _, log = run(tmp_path, "decode", (streams["ac3"][:2*SR*6]*gain).astype("<i2"))
     assert "suspect" in log and len(x) < SR*.05, (len(x), log)
 
@@ -67,23 +67,23 @@ def test_clock_drift(tmp_path, streams, kind, ppm):
     data = np.tile(pcm(1, 1000), 180) if kind == "pcm" else np.tile(streams["ac3"][:2*1536*600], 9)
     x, st, _ = run(tmp_path, "full", data, ppm)
     assert int(st["underruns"]) == 0 and int(st["drops"]) == 0, st
-    assert abs(float(st["ratio_ppm"])+ppm) < 140, st  # der Blocktakt lässt den Messwert langsam um den Sollwert pendeln (unhörbar)
+    assert abs(float(st["ratio_ppm"])+ppm) < 140, st  # the block rate makes the reading drift slowly around the target (inaudible)
 
 def test_real_audio_is_not_muted(tmp_path):
-    """Lautes, höhenreiches Material (rosa Rauschen, unkorreliert) darf den Wächter nicht auslösen."""
+    """Loud, bright material (pink noise, uncorrelated) must not trip the guard."""
     rng = np.random.default_rng(1); f = np.fft.rfftfreq(SR*20, 1/SR); f[0] = 1
     ch = [np.fft.irfft(np.fft.rfft(rng.standard_normal(SR*20))/np.sqrt(f)) for _ in "LR"]
     p = np.stack([c/np.abs(c).max() for c in ch], 1); p = np.clip(p*3, -1, 1)
     x, _, log = run(tmp_path, "decode", (p*32767).astype("<i2").ravel()); assert len(x) > 19.7*SR and "suspect" not in log, log
 
 def test_latency(tmp_path, streams):
-    # PCM: Klick nach 1 s
+    # PCM: click after 1 s
     p = pcm(2, amp=.001); p[2*SR:2*SR+2] = 20000
     x, _, _ = run(tmp_path, "full", p, 0, 0); ms = (np.argmax(np.abs(x[:, 0]))-SR)/48
-    print("PCM intern", ms); assert ms < 9
-    # Dolby: Anfang des Bursts bis Ton
+    print("PCM internal", ms); assert ms < 9
+    # Dolby: start of the burst until sound
     six = np.zeros((SR*2, 6), "<f4"); k = 1536*20; six[k:k+200] = .5
     (tmp_path/"c.f32").write_bytes(six.tobytes())
     subprocess.run(["ffmpeg","-y","-v","error","-f","f32le","-ar","48000","-ch_layout","5.1","-i",tmp_path/"c.f32","-c:a","ac3","-b:a","640k","-f","spdif",tmp_path/"c.raw"], check=True)
     x, _, _ = run(tmp_path, "full", np.fromfile(tmp_path/"c.raw", "<i2")); e = np.argmax(np.abs(x[:, 0]) > .2)
-    ms = (e-k)/48; print("Dolby inkl. Blockbildung", ms); assert ms < 45
+    ms = (e-k)/48; print("Dolby including block building", ms); assert ms < 45

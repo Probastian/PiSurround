@@ -1,5 +1,5 @@
 [Unit]
-Description=Einstellungen einhängen
+Description=Mount the settings partition
 DefaultDependencies=no
 Before=local-fs.target systemd-timesyncd.service bluetooth.service
 Conflicts=umount.target

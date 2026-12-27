@@ -1,4 +1,4 @@
-"""Home Assistant Core gegen die echte Steuerung und Engine. Aufruf siehe LIESMICH.md."""
+"""Home Assistant Core against the real control service and engine. See README.md for how to run it."""
 import asyncio, ipaddress
 import aiohttp, pytest
 from homeassistant import config_entries
@@ -29,17 +29,17 @@ async def raw(device):
 
 async def test_player_controls_real_device(hass, device):
     e = await add(hass, device); s = hass.states.get(P); assert s and s.state == "idle", s
-    assert s.attributes["source_list"] == ["Auto", "TV", "AirPlay", "Spotify", "Bluetooth"] and "Nacht" in s.attributes["sound_mode_list"]
+    assert s.attributes["source_list"] == ["Auto", "TV", "AirPlay", "Spotify", "Bluetooth"] and "night" in s.attributes["sound_mode_list"]
     call = lambda svc, **d: hass.services.async_call("media_player", svc, {"entity_id": P, **d}, blocking=True)
     await call("volume_set", volume_level=.31); await until(hass, lambda: hass.states.get(P).attributes["volume_level"] == .31)
     await call("volume_up"); await until(hass, lambda: hass.states.get(P).attributes["volume_level"] == .33)
     await call("volume_mute", is_volume_muted=True); await until(hass, lambda: hass.states.get(P).attributes["is_volume_muted"])
-    await call("select_source", source="Spotify"); await call("select_sound_mode", sound_mode="Nacht")
-    await until(hass, lambda: (a := hass.states.get(P).attributes)["source"] == "Spotify" and a["sound_mode"] == "Nacht")
-    c = (await raw(device))["config"]; assert (c["volume"], c["mute"], c["source"], c["profile"]) == (33, True, "spotify", "Nacht")
+    await call("select_source", source="Spotify"); await call("select_sound_mode", sound_mode="night")
+    await until(hass, lambda: (a := hass.states.get(P).attributes)["source"] == "Spotify" and a["sound_mode"] == "night")
+    c = (await raw(device))["config"]; assert (c["volume"], c["mute"], c["source"], c["profile"]) == (33, True, "spotify", "night")
     assert (await raw(device))["homeassistant"]["integration"]
-    # Änderung an der Weboberfläche kommt ohne Abfrage an
-    await web(device, {"volume": 12, "profile": "Gaming"}); await until(hass, lambda: hass.states.get(P).attributes["volume_level"] == .12 and hass.states.get(P).attributes["sound_mode"] == "Gaming", 2)
+    # a change in the web interface arrives without polling
+    await web(device, {"volume": 12, "profile": "gaming"}); await until(hass, lambda: hass.states.get(P).attributes["volume_level"] == .12 and hass.states.get(P).attributes["sound_mode"] == "gaming", 2)
     with pytest.raises(HomeAssistantError): await e.runtime_data.send(volume=400)
 
 async def test_other_entities(hass, device):
@@ -80,5 +80,5 @@ async def test_errors_and_reconfigure(hass, device):
 
 async def test_track_details(hass, device):
     e = await add(hass, device); c = e.runtime_data; d = await raw(device); assert d["track"] is None
-    c.async_set_updated_data({**d, "status": {**d["status"], "active": True, "source": "spotify"}, "track": {"title": "Song", "artist": "Wer", "album": "LP"}}); await hass.async_block_till_done()
-    a = hass.states.get(P).attributes; assert (a["media_title"], a["media_artist"], a["media_album_name"], a["app_name"]) == ("Song", "Wer", "LP", "Spotify")
+    c.async_set_updated_data({**d, "status": {**d["status"], "active": True, "source": "spotify"}, "track": {"title": "Song", "artist": "Who", "album": "LP"}}); await hass.async_block_till_done()
+    a = hass.states.get(P).attributes; assert (a["media_title"], a["media_artist"], a["media_album_name"], a["app_name"]) == ("Song", "Who", "LP", "Spotify")

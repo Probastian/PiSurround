@@ -14,7 +14,7 @@ def custom(enable_custom_integrations, socket_enabled):
     yield
 
 class Device:
-    """Echte Engine (ohne Soundkarte) plus echte Steuerung als eigene Prozesse."""
+    """Real engine (without a sound card) plus the real control service as separate processes."""
     def __init__(self, d, port): self.d, self.port, self.p = d, port, []
     def start(self):
         env = {**os.environ, "PISURROUND_DRY": "1", "PISURROUND_CONFIG": str(self.d/"c.json"), "PISURROUND_SOCKET": str(self.d/"e.sock"), "PISURROUND_PORT": str(self.port), "PISURROUND_META_PORT": "0"}
@@ -26,7 +26,7 @@ class Device:
                 if json.load(urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/state", timeout=1))["online"]: return
             except OSError: pass
             time.sleep(.1)
-        raise RuntimeError("Gerät startet nicht")
+        raise RuntimeError("device doesn't start")
     def stop(self):
         for p in self.p: p.terminate()
         for p in self.p: p.wait(10)

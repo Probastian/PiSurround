@@ -1,4 +1,4 @@
-"""Diagnose-Download ohne Zugangsdaten und Adresse."""
+"""Diagnostics download without credentials and address."""
 from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
 

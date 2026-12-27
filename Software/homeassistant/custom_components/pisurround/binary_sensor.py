@@ -1,4 +1,4 @@
-"""Meldet, wenn die Soundkarte fehlt."""
+"""Reports a missing sound card."""
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant

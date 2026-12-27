@@ -1,4 +1,4 @@
-"""Pegel und Klangregler im aktiven Klangprofil."""
+"""Levels and tone controls of the active sound profile."""
 from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant

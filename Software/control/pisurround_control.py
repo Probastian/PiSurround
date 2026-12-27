@@ -1,22 +1,25 @@
 #!/usr/bin/env python3
-"""Steuerung für pisurroundd: Weboberfläche, HTTP-API, Home Assistant (MQTT), Drehknopf und Fernbedienung."""
+"""Control service for pisurroundd: web interface, HTTP API, Home Assistant (MQTT), knobs and remote control."""
 import asyncio, copy, json, math, os, re, time, uuid
 from pathlib import Path
 from aiohttp import web
+import i18n
+from i18n import Err, builtin
 from front import Front
 from netclient import Net, WEB, own_host
 from nowplaying import NowPlaying
 
-VERSION = "1.4.0"
+VERSION = "1.5.0"
+SCHEMA = 2                               # version of the configuration file, see upgrade()
 CONFIG = Path(os.environ.get("PISURROUND_CONFIG", "/var/lib/pisurround/config.json"))
 SOCKET = os.environ.get("PISURROUND_SOCKET", "/run/pisurround/engine.sock")
 CH = ["FL", "FR", "FC", "LFE", "RL", "RR"]
 SOURCES = ["auto", "tv", "airplay", "spotify", "bluetooth"]
 ACTIONS = ["volume_up", "volume_down", "mute", "next_source", "next_profile", "night"] + [f"source_{s}" for s in SOURCES]
 SOUND = 343.0
-START = os.environ.get("PISURROUND_START", "engine.start")   # neben der Konfiguration: Befehle, mit denen die Engine schon vor der Steuerung richtig spielt
-STEPS = ("name", "wlan", "karte", "boxen", "raum", "pegel", "tv", "fernbedienung", "fertig")
-NEQ = 8                                  # EQ-Bänder je Box, wie in dsp.h
+START = os.environ.get("PISURROUND_START", "engine.start")   # next to the configuration: commands that let the engine play correctly before the control service is up
+STEPS = ("language", "name", "wifi", "card", "speakers", "room", "levels", "tv", "remote", "done")
+NEQ = 8                                  # EQ bands per speaker, as in dsp.h
 
 def profile(**k):
     p = dict(upmix="matrix", crossover=150, lfe=10, center=.7, surround=.7,
@@ -25,52 +28,68 @@ def profile(**k):
     p.update(k); return p
 
 DEFAULT = {
-    "name": "PiSurround", "volume": 25, "max_db": -10, "mute": False, "source": "auto", "profile": "Film",
+    "name": "PiSurround", "volume": 25, "max_db": -10, "mute": False, "source": "auto", "profile": "movie", "language": i18n.DEFAULT, "schema": SCHEMA,
     "profiles": {
-        "Film": profile(),
-        "Gaming": profile(surround=.9, center=.5),
-        "Musik": profile(upmix="stereo", lfe=0),
-        "Party": profile(upmix="all", lfe=4),
-        "Nacht": profile(lfe=0, center=.9, night=2, dialog=3, gains={"FL": 0, "FR": 0, "FC": 3, "LFE": -8, "RL": 0, "RR": 0}),
+        "movie": profile(),
+        "gaming": profile(surround=.9, center=.5),
+        "music": profile(upmix="stereo", lfe=0),
+        "party": profile(upmix="all", lfe=4),
+        "night": profile(lfe=0, center=.9, night=2, dialog=3, gains={"FL": 0, "FR": 0, "FC": 3, "LFE": -8, "RL": 0, "RR": 0}),
     },
     "room": {"width": 4.5, "depth": 4.0, "listener": [2.25, 2.6], "level_compensation": True,
              "speakers": {"FL": [1.0, .4], "FR": [3.5, .4], "FC": [2.25, .35], "LFE": [.5, .4], "RL": [.8, 3.6], "RR": [3.7, 3.6]}},
     "lipsync": 0, "trims": {s: 0 for s in SOURCES[1:]},
     "display": {"timeout": 8, "brightness": 5, "on_change": False},
-    "map": None,                          # Reihenfolge der Ausgänge, None = wie die Karte sie meldet
-    "setup": {"done": False, "step": "name"},
+    "map": None,                          # order of the outputs, None = as the card reports them
+    "setup": {"done": False, "step": "language"},
     "ir": {}, "mqtt": {"host": "", "port": 1883, "user": "", "password": ""},
 }
 
+OLD_PROFILES = {"Film": "movie", "Gaming": "gaming", "Musik": "music", "Party": "party", "Nacht": "night"}
+OLD_STEPS = {"wlan": "wifi", "karte": "card", "boxen": "speakers", "raum": "room", "pegel": "levels", "fernbedienung": "remote", "fertig": "done"}
+def upgrade(c):
+    """Up to version 1.4 everything was German and the built-in profiles had German names. Nothing is lost: names are mapped, your own profiles stay."""
+    if c.get("schema", 1) >= SCHEMA: return c
+    names = {}
+    for k in c.get("profiles", {}):
+        n = OLD_PROFILES.get(k) or (f"{k} 2" if builtin(k) else k)          # your own profile may be called like a built-in one
+        while n in names.values(): n += " 2"
+        names[k] = n
+    c = {"language": "de", **c, "schema": SCHEMA}
+    if names: c["profiles"] = {names[k]: v for k, v in c["profiles"].items()}
+    if "profile" in c: c["profile"] = names.get(c["profile"]) or OLD_PROFILES.get(c["profile"], c["profile"])
+    if "step" in c.get("setup", {}): c["setup"] = {**c["setup"], "step": OLD_STEPS.get(c["setup"]["step"], c["setup"]["step"])}
+    return c
+
 def num(v, lo, hi):
     if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not lo <= v <= hi:
-        raise ValueError(f"Zahl zwischen {lo} und {hi} erwartet")
+        raise Err("error.range", low=lo, high=hi)
     return v
 
 def check_profile(p):
-    if p["upmix"] not in ("stereo", "all", "matrix"): raise ValueError("upmix")
-    if num(p["crossover"], 0, 300) and p["crossover"] < 40: raise ValueError("crossover")
+    if p["upmix"] not in ("stereo", "all", "matrix"): raise Err("error.value", field="upmix")
+    if num(p["crossover"], 0, 300) and p["crossover"] < 40: raise Err("error.value", field="crossover")
     num(p["lfe"], -20, 12); num(p["center"], 0, 1); num(p["surround"], 0, 1)
     num(p["bass"], -10, 10); num(p["treble"], -10, 10); num(p["dialog"], 0, 9)
-    if p["night"] not in (0, 1, 2, 3) or isinstance(p["night"], bool): raise ValueError("Nachtmodus")
-    if num(p["subsonic"], 0, 60) and p["subsonic"] < 15: raise ValueError("Tiefbass-Schutz")
-    if not isinstance(p["loudness"], bool) or not isinstance(p["sub_invert"], bool): raise ValueError("Schalter")
-    if set(p) != set(profile()) or set(p["gains"]) != set(CH) or set(p["eq"]) != set(CH): raise ValueError("Kanäle")
+    if p["night"] not in (0, 1, 2, 3) or isinstance(p["night"], bool): raise Err("error.value", field="night")
+    if num(p["subsonic"], 0, 60) and p["subsonic"] < 15: raise Err("error.value", field="subsonic")
+    if not isinstance(p["loudness"], bool) or not isinstance(p["sub_invert"], bool): raise Err("error.value", field="loudness, sub_invert")
+    if set(p) != set(profile()) or set(p["gains"]) != set(CH) or set(p["eq"]) != set(CH): raise Err("error.value", field="sound")
     for c in CH:
         num(p["gains"][c], -24, 12)
-        if not isinstance(p["eq"][c], list) or len(p["eq"][c]) > NEQ: raise ValueError(f"höchstens {NEQ} EQ-Bänder")
+        if not isinstance(p["eq"][c], list) or len(p["eq"][c]) > NEQ: raise Err("error.eq_bands", n=NEQ)
         for b in p["eq"][c]:
-            b.setdefault("t", 0)                                 # 0 Glocke, 1 alles darunter, 2 alles darüber
-            if set(b) != {"f", "g", "q", "t"} or b["t"] not in (0, 1, 2) or isinstance(b["t"], bool): raise ValueError("EQ")
+            b.setdefault("t", 0)                                 # 0 bell, 1 everything below, 2 everything above
+            if set(b) != {"f", "g", "q", "t"} or b["t"] not in (0, 1, 2) or isinstance(b["t"], bool): raise Err("error.value", field="eq")
             num(b["f"], 20, 20000); num(b["g"], -15, 12); num(b["q"], .2, 10)
 
 def check_room(r):
     num(r["width"], 1, 20); num(r["depth"], 1, 20)
-    if set(r["speakers"]) != set(CH): raise ValueError("Boxen")
+    if set(r["speakers"]) != set(CH): raise Err("error.value", field="speakers")
     for x, y in [r["listener"], *r["speakers"].values()]: num(x, 0, r["width"]); num(y, 0, r["depth"])
 
 def alignment(room):
-    """Abstand -> Verzögerung (nächste Box wartet auf die fernste) und Pegelausgleich."""
+    """Distance -> delay (the nearest speaker waits for the farthest) and level compensation."""
     lx, ly = room["listener"]
     d = {c: max(.2, math.hypot(x - lx, y - ly)) for c, (x, y) in room["speakers"].items()}
     far = max(d.values())
@@ -78,17 +97,17 @@ def alignment(room):
                 "gain": round(20 * math.log10(v / far), 2) if room["level_compensation"] else 0.0} for c, v in d.items()}
 
 def check_mqtt(m):
-    if set(m) != {"host", "port", "user", "password"}: raise ValueError("MQTT-Angaben")
-    if not all(isinstance(m[k], str) and len(m[k]) <= 200 for k in ("host", "user", "password")): raise ValueError("MQTT-Angaben")
-    if m["host"] and not re.fullmatch(r"[A-Za-z0-9.:_-]+", m["host"]): raise ValueError("MQTT-Adresse: nur Name oder IP, ohne http://")
-    if isinstance(m["port"], bool) or not isinstance(m["port"], int) or not 1 <= m["port"] <= 65535: raise ValueError("MQTT-Port")
+    if set(m) != {"host", "port", "user", "password"}: raise Err("error.value", field="mqtt")
+    if not all(isinstance(m[k], str) and len(m[k]) <= 200 for k in ("host", "user", "password")): raise Err("error.value", field="mqtt")
+    if m["host"] and not re.fullmatch(r"[A-Za-z0-9.:_-]+", m["host"]): raise Err("error.mqtt_host")
+    if isinstance(m["port"], bool) or not isinstance(m["port"], int) or not 1 <= m["port"] <= 65535: raise Err("error.value", field="port")
 
 def check_display(d):
-    if set(d) != set(DEFAULT["display"]) or not isinstance(d["on_change"], bool): raise ValueError("Anzeige")
-    if num(d["timeout"], 3, 60) != int(d["timeout"]) or num(d["brightness"], 1, 10) != int(d["brightness"]): raise ValueError("Anzeige: ganze Zahlen")
+    if set(d) != set(DEFAULT["display"]) or not isinstance(d["on_change"], bool): raise Err("error.value", field="display")
+    if num(d["timeout"], 3, 60) != int(d["timeout"]) or num(d["brightness"], 1, 10) != int(d["brightness"]): raise Err("error.value", field="display")
 
 def check_map(m):
-    if m is not None and (not isinstance(m, list) or any(isinstance(i, bool) or not isinstance(i, int) for i in m) or sorted(m) != list(range(6))): raise ValueError("Kanalzuordnung")
+    if m is not None and (not isinstance(m, list) or any(isinstance(i, bool) or not isinstance(i, int) for i in m) or sorted(m) != list(range(6))): raise Err("error.value", field="map")
 
 def percent_to_db(p, max_db): return -90.0 if p <= 0 else max_db - (100 - p) * .5
 
@@ -118,17 +137,20 @@ class Control:
         self.test = None; self.test_task = None; self.compare = False; self.compare_task = None; self.sent = []; self.sent_to = None; self.push_lock = asyncio.Lock()
         self.now = NowPlaying(self); self.front = Front(self); self.net = Net(self)
         if self.path.exists():
-            # Wer schon eine Konfiguration hat, wird nicht noch einmal durch den Assistenten geschickt
-            try: self.cfg.update({"setup": {"done": True, "step": "fertig"}, **json.loads(self.path.read_text())})
-            except (OSError, ValueError) as e: print("Konfiguration unlesbar, nutze Standard:", e)
-            for k in ("display", "trims"): self.cfg[k] = {**DEFAULT[k], **self.cfg[k]}       # aus älteren Versionen übernehmen
+            # Whoever already has a configuration isn't sent through the wizard again
+            try: self.cfg.update({"setup": {"done": True, "step": "done"}, **upgrade(json.loads(self.path.read_text()))})
+            except (OSError, ValueError, AttributeError, TypeError) as e: print("Configuration unreadable, using defaults:", e)
+            for k in ("display", "trims"): self.cfg[k] = {**DEFAULT[k], **self.cfg[k]}       # carried over from older versions
             for p in self.cfg["profiles"].values():
                 for k, v in profile().items(): p.setdefault(k, v)
                 for bands in p["eq"].values():
                     for b in bands: b.setdefault("t", 0)
-        # feste Kennung, an der Home Assistant das Gerät wiedererkennt
+        elif os.environ.get("PISURROUND_LANG") in i18n.CODES: self.cfg["language"] = os.environ["PISURROUND_LANG"]       # install.sh --lang=
+        if self.cfg["language"] not in i18n.CODES: self.cfg["language"] = i18n.DEFAULT
+        i18n.use(self.cfg["language"])
+        # fixed id by which Home Assistant recognises the device
         self.new_id = "id" not in self.cfg; self.cfg.setdefault("id", uuid.uuid4().hex)
-        self.cfg["volume"] = min(self.cfg["volume"], 40)      # nie laut starten
+        self.cfg["volume"] = min(self.cfg["volume"], 40)      # never start loud
 
     def save(self):
         if self._save: self._save.cancel()
@@ -140,7 +162,7 @@ class Control:
             json.dump(self.cfg, f, ensure_ascii=False, indent=1)
             f.flush(); os.fsync(f.fileno())
         os.replace(t, self.path)
-        # nie laut und nie stumm vergessen: so spielt die Engine nach dem nächsten Einschalten
+        # this is how the engine plays after the next power-on, never loud
         q = self.path.with_name(START); t = q.with_suffix(".tmp"); t.write_text("\n".join(self.commands(start=True)) + "\n"); os.replace(t, q)
 
     def commands(self, start=False):
@@ -159,20 +181,20 @@ class Control:
                 out.append(f"eq {ch} {i} 1 {b['f']} {b['g']} {b['q']} {b['t']}" if b else f"eq {ch} {i} 0 1000 0 1")
         return out
     async def push(self, save=True):
-        """Schickt nur, was sich geändert hat. Nach einer neuen Verbindung alles."""
+        """Sends only what changed. After a new connection, everything."""
         async with self.push_lock:
             cmds = self.commands(); same = self.engine.w and self.engine.w is self.sent_to and len(cmds) == len(self.sent)
             new = [c for i, c in enumerate(cmds) if not same or c != self.sent[i]]
             if new:
                 ans = await self.engine.send(*new); self.online = ans is not None
                 self.sent, self.sent_to = (cmds, self.engine.w) if ans else ([], None)
-                if ans and not all(a["ok"] for a in ans): print("Engine lehnt Befehle ab:", [c for c, a in zip(new, ans) if not a["ok"]])
+                if ans and not all(a["ok"] for a in ans): print("Engine rejects commands:", [c for c, a in zip(new, ans) if not a["ok"]])
         if save: self.save()
         await self.broadcast()
 
     def public(self):
         c = copy.deepcopy(self.cfg); c["mqtt"]["password"] = bool(c["mqtt"]["password"])
-        return {"id": c.pop("id"), "version": VERSION, "config": c, "alignment": alignment(c["room"]), "status": self.status, "online": self.online,
+        return {"id": c.pop("id"), "version": VERSION, "languages": i18n.names(), "config": c, "alignment": alignment(c["room"]), "status": self.status, "online": self.online,
                 "learn": self.learn, "test": self.test, "track": self.now.current(), "compare": self.compare, "actions": ACTIONS, "net": self.net.public(),
                 "homeassistant": {"integration": any(v == "homeassistant" for v in self.quiet.values()), "mqtt": bool(self.mqtt and self.mqtt.up)}}
     async def _send(self, group, msg):
@@ -181,7 +203,7 @@ class Control:
             except Exception: group.pop(ws, None) if isinstance(group, dict) else group.discard(ws)
         if group: await asyncio.gather(*(one(w) for w in list(group)))
     async def broadcast(self, full=True):
-        """Browser bekommen laufend Pegel, "stille" Clients (Home Assistant) nur echte Änderungen."""
+        """Browsers get levels all the time, "quiet" clients (Home Assistant) only real changes."""
         s = self.status; key = (self.online, *(s.get(k) for k in ("source", "active", "tv_format", "out_open", "tv_open")), json.dumps(self.now.current()))
         changed = key != self.last_key; self.last_key = key
         if full or changed:
@@ -198,69 +220,82 @@ class Control:
         if self.mqtt: asyncio.get_running_loop().run_in_executor(None, self.mqtt.stop); self.mqtt = None
         if m["host"]:
             try: self.mqtt = Mqtt(self)
-            except Exception as e: print("MQTT aus:", e)
+            except Exception as e: print("MQTT off:", e)
 
     async def patch(self, d):
-        """Teiländerung; alles wird erst geprüft, dann übernommen."""
+        """Partial change; everything is checked first, then applied."""
         n = copy.deepcopy(self.cfg)
         for k, v in d.items():
             if k == "volume": n[k] = num(v, 0, 100)
             elif k == "max_db": n[k] = num(v, -40, 0)
             elif k == "mute":
-                if not isinstance(v, bool): raise ValueError("mute")
+                if not isinstance(v, bool): raise Err("error.value", field="mute")
                 n[k] = v
             elif k == "source":
-                if v not in SOURCES: raise ValueError("source")
+                if v not in SOURCES: raise Err("error.value", field="source")
                 n[k] = v
             elif k == "profile":
-                if v not in n["profiles"]: raise ValueError("Profil unbekannt")
-                n[k] = v
-            elif k == "sound":                                   # aktives Profil ändern
+                n[k] = self.find_profile(n, v)
+            elif k == "sound":                                   # change the active profile
                 p = n["profiles"][n["profile"]]
                 for a, b in v.items():
                     if a in ("gains", "eq"): p[a].update(b)
                     elif a in p: p[a] = b
-                    else: raise ValueError(a)
+                    else: raise Err("error.unknown", field=a)
                 check_profile(p)
             elif k == "save_profile":
-                name = str(v).strip()[:30]
-                if not re.fullmatch(r"[\w \-+.]+", name) or len(n["profiles"]) >= 20: raise ValueError("Name")
+                name = str(v).strip()[:30]; name = builtin(name) or name
+                if not re.fullmatch(r"[\w \-+.]+", name) or len(n["profiles"]) >= 20: raise Err("error.profile_name")
                 n["profiles"][name] = copy.deepcopy(n["profiles"][n["profile"]]); n["profile"] = name
             elif k == "delete_profile":
-                if v not in n["profiles"] or len(n["profiles"]) < 2: raise ValueError("Profil")
+                v = self.find_profile(n, v)
+                if len(n["profiles"]) < 2: raise Err("error.last_profile")
                 del n["profiles"][v]; n["profile"] = n["profile"] if n["profile"] != v else next(iter(n["profiles"]))
             elif k == "room":
                 r = n["room"]; r.update({a: b for a, b in v.items() if a != "speakers"}); r["speakers"].update(v.get("speakers", {}))
-                if set(r) != set(DEFAULT["room"]): raise ValueError("room")
+                if set(r) != set(DEFAULT["room"]): raise Err("error.value", field="room")
                 for q in [r["listener"], *r["speakers"].values()]: q[0] = min(q[0], r["width"]); q[1] = min(q[1], r["depth"])
                 check_room(r)
             elif k == "name":
                 v = str(v).strip()
-                if not re.fullmatch(r"[\w \-+.]{1,30}", v): raise ValueError("Name: 1 bis 30 Buchstaben, Ziffern oder Leerzeichen")
+                if not re.fullmatch(r"[\w \-+.]{1,30}", v): raise Err("error.name")
                 n[k] = v
-            elif k == "mqtt":                                    # ohne "password" bleibt das alte, ausser bei neuer Adresse
+            elif k == "language":
+                if v not in i18n.CODES: raise Err("error.language")
+                n[k] = v
+            elif k == "mqtt":                                    # without "password" the old one stays, unless the address is new
                 if "password" not in v and any(q in v and v[q] != n[k][q] for q in ("host", "port")): v = {**v, "password": ""}
                 n[k].update(v); check_mqtt(n[k])
             elif k == "lipsync": n[k] = num(v, 0, 200)
             elif k == "trims":
                 n[k].update(v)
-                if set(n[k]) != set(SOURCES[1:]): raise ValueError("Quelle")
+                if set(n[k]) != set(SOURCES[1:]): raise Err("error.value", field="trims")
                 for q in n[k].values(): num(q, -12, 12)
             elif k == "display": n[k].update(v); check_display(n[k])
             elif k == "map": check_map(v); n[k] = v
             elif k == "setup":
-                if set(v) - {"done", "step"} or not isinstance(v.get("done", False), bool) or v.get("step", "name") not in STEPS: raise ValueError("Assistent")
+                if set(v) - {"done", "step"} or not isinstance(v.get("done", False), bool) or v.get("step", "name") not in STEPS: raise Err("error.value", field="setup")
                 n[k].update(v)
             elif k == "ir_remove": n["ir"].pop(v, None)
-            else: raise ValueError(f"Unbekannt: {k}")
+            else: raise Err("error.unknown", field=k)
         if "volume" in d and d["volume"] > self.cfg["volume"] and "mute" not in d: n["mute"] = False
         self.cfg = n
+        if "language" in d:
+            i18n.use(n["language"])
+            if self.mqtt and self.mqtt.up: self.mqtt.discovery()
         if "mqtt" in d: self.restart_mqtt()
         if "name" in d and self.net.w: asyncio.ensure_future(self.rename())
         await self.push()
 
+    @staticmethod
+    def find_profile(cfg, v):
+        """Built-in profiles also answer to their translated names, so automations with "Night" or "Nacht" work."""
+        if v in cfg["profiles"]: return v
+        if isinstance(v, str) and (k := builtin(v)) in cfg["profiles"]: return k
+        raise Err("error.profile")
+
     async def rename(self):
-        """AirPlay, Spotify und Bluetooth heissen wie die Anlage (nur im Image, wo der Helfer das darf)."""
+        """AirPlay, Spotify and Bluetooth use the name of the device (only in the image, where the helper may do that)."""
         try: await self.net.request("name", name=self.cfg["name"])
         except ValueError as e: print("Name:", e)
 
@@ -272,10 +307,10 @@ class Control:
         elif a == "next_source": await self.patch({"source": SOURCES[(SOURCES.index(c["source"]) + 1) % len(SOURCES)]})
         elif a == "next_profile": l = list(c["profiles"]); await self.patch({"profile": l[(l.index(c["profile"]) + 1) % len(l)]})
         elif a.startswith("source_") and a[7:] in SOURCES: await self.patch({"source": a[7:]})
-        else: raise ValueError("Aktion unbekannt")
+        else: raise Err("error.unknown", field="action")
 
     async def testtone(self, ch):
-        if ch not in CH and ch != "off": raise ValueError("Kanal")
+        if ch not in CH and ch != "off": raise Err("error.value", field="channel")
         if self.test_task: self.test_task.cancel(); self.test_task = None
         await self.engine.send(f"test {ch}"); self.test = None if ch == "off" else ch
         if self.test:
@@ -284,8 +319,8 @@ class Control:
         await self.broadcast()
 
     async def set_compare(self, on):
-        """Equalizer und Klangregler kurz abschalten, zum Vergleichen. Endet nach 30 s von selbst."""
-        if not isinstance(on, bool): raise ValueError("compare")
+        """Turn off equalizer and tone controls briefly, to compare. Ends by itself after 30 s."""
+        if not isinstance(on, bool): raise Err("error.value", field="on")
         if self.compare_task: self.compare_task.cancel(); self.compare_task = None
         self.compare = on
         if on:
@@ -297,27 +332,27 @@ class Control:
         while True:
             a = await self.engine.send("status"); was = self.online; self.online = a is not None
             if a: self.status = a[0]
-            if self.online and (not was or self.engine.w is not self.sent_to): await self.push(save=False)       # Engine (neu) gestartet
+            if self.online and (not was or self.engine.w is not self.sent_to): await self.push(save=False)       # engine (re)started
             elif self.clients or self.quiet or self.mqtt or was != self.online: await self.broadcast(full=was != self.online)
             await asyncio.sleep(.2 if self.clients else 1)
 
     async def inputs(self):
-        """Drehknopf und IR-Empfänger als Linux-Eingabegeräte."""
+        """Knobs and IR receiver as Linux input devices."""
         try: import evdev
-        except ImportError: print("python3-evdev fehlt: Drehknopf und IR sind aus"); return
+        except ImportError: print("python3-evdev is missing: knobs and IR are off"); return
         e = evdev.ecodes; open_ = {}
         async def reader(dev):
             down = 0; holding = None; last = ("", 0)
             try:
                 async for ev in dev.async_read_loop():
-                    # Achsen und Tasten sind in config.txt so vergeben, dass beide Knöpfe eindeutig sind
+                    # axes and keys are assigned in config.txt so that both knobs are distinct
                     if ev.type == e.EV_REL and ev.value:
                         if ev.code == e.REL_WHEEL: await self.front.menu.turn(1 if ev.value > 0 else -1)
                         else: await self.action("volume_up" if ev.value > 0 else "volume_down")
                     elif ev.type == e.EV_KEY and ev.code in (e.KEY_MENU, e.KEY_MUTE) and re.search("button|gpio.key", dev.name, re.I):
                         if ev.value == 1:
                             down = time.monotonic()
-                            # lang drücken wirkt schon beim Halten, nicht erst beim Loslassen
+                            # a long press acts while holding, not on release
                             async def hold(code=ev.code):
                                 nonlocal down
                                 await asyncio.sleep(.7)
@@ -330,7 +365,7 @@ class Control:
                         code = hex(ev.value & 0xffffffff); now = time.monotonic()
                         if self.learn: self.cfg["ir"][code] = self.learn; self.learn = None; last = (code, now + .6); self.save(); await self.broadcast(); continue
                         a = self.cfg["ir"].get(code)
-                        # Wiederholungen nur bei der Lautstärke zulassen
+                        # allow repeats for the volume only
                         if a and (a.startswith("volume") or code != last[0] or now - last[1] > .4): 
                             if now >= last[1]: await self.action(a)
                         last = (code, max(now, last[1]))
@@ -346,7 +381,7 @@ class Control:
             await asyncio.sleep(5)
 
 class Mqtt:
-    """Home Assistant findet das Gerät per MQTT-Discovery von selbst."""
+    """Home Assistant finds the device by itself through MQTT discovery."""
     def __init__(self, ctl):
         import paho.mqtt.client as m
         self.c, self.loop, cfg = ctl, asyncio.get_running_loop(), ctl.cfg["mqtt"]; self.last = {}; self.up = False
@@ -356,17 +391,19 @@ class Mqtt:
         self.cl.on_connect = lambda c, u, f, rc, *a: self.connected(rc); self.cl.on_disconnect = lambda *a: self.flag(False); self.cl.on_message = lambda cl, u, msg: self.message(msg.topic, msg.payload.decode("utf8", "replace"))
         self.cl.connect_async(cfg["host"], cfg["port"]); self.cl.loop_start()
     def entities(self):
-        return {("number", "volume"): dict(name="Lautstärke", min=0, max=100, step=1, unit_of_measurement="%", icon="mdi:volume-high"),
-                ("switch", "mute"): dict(name="Stumm", icon="mdi:volume-off"),
-                ("select", "source"): dict(name="Quelle", options=SOURCES, icon="mdi:import"),
-                ("select", "profile"): dict(name="Profil", options=list(self.c.cfg["profiles"]), icon="mdi:tune"),
-                ("sensor", "active_source"): dict(name="Aktive Quelle"), ("sensor", "format"): dict(name="Tonformat")}
+        """Names follow the language, ids and values never do."""
+        t = lambda k: i18n.t("mqtt." + k)
+        return {("number", "volume"): dict(name=t("volume"), min=0, max=100, step=1, unit_of_measurement="%", icon="mdi:volume-high"),
+                ("switch", "mute"): dict(name=t("mute"), icon="mdi:volume-off"),
+                ("select", "source"): dict(name=t("source"), options=SOURCES, icon="mdi:import"),
+                ("select", "profile"): dict(name=t("profile"), options=list(self.c.cfg["profiles"]), icon="mdi:tune"),
+                ("sensor", "active_source"): dict(name=t("active_source")), ("sensor", "format"): dict(name=t("format"))}
     def flag(self, up):
         self.up = up; self.loop.call_soon_threadsafe(lambda: asyncio.ensure_future(self.c.broadcast()))
     def stop(self):
         self.cl.on_disconnect = None; self.cl.publish("pisurround/online", "offline", retain=True); self.cl.disconnect(); self.cl.loop_stop()
     def connected(self, rc):
-        if getattr(rc, "is_failure", rc not in (0, None)): print("MQTT abgelehnt:", rc); return
+        if getattr(rc, "is_failure", rc not in (0, None)): print("MQTT refused:", rc); return
         self.flag(True); self.last = {}; self.loop.call_soon_threadsafe(self.discovery); self.cl.subscribe("pisurround/set/#"); self.cl.publish("pisurround/online", "online", retain=True)
     def discovery(self):
         dev = {"identifiers": ["pisurround"], "name": self.c.cfg["name"], "model": "PiSurround 5.1"}
@@ -399,15 +436,19 @@ def make_app(ctl, background=True):
     @web.middleware
     async def guard(req, handler):
         if req.method == "GET" and (to := ctl.net.foreign(req.host)): return web.Response(status=302, headers={"Location": to, "Cache-Control": "no-store"})
-        # Fremde Webseiten sollen die Anlage nicht über den Browser steuern können
+        # Other websites must not be able to control the device through the browser
         if req.method != "GET" and req.content_type != "application/json": raise web.HTTPUnsupportedMediaType()
         o = req.headers.get("Origin")
         if o and o.split("//")[-1] != req.host: raise web.HTTPForbidden()
         try: return await handler(req)
-        except (ValueError, KeyError, TypeError, AttributeError) as e: return web.json_response({"ok": False, "error": str(e)}, status=400)
+        except Err as e: return web.json_response({"ok": False, "error": e.text(), "code": e.code}, status=400)
+        except (ValueError, KeyError, TypeError, AttributeError): return web.json_response({"ok": False, "error": i18n.t("error.request"), "code": "error.request"}, status=400)
     app = web.Application(middlewares=[guard], client_max_size=65536)
     async def index(r): return web.FileResponse(st / "index.html", headers={"Cache-Control": "no-cache"})
-    async def nothing(r): raise web.HTTPNotFound()          # fängt im Hotspot auch Adressen wie /generate_204 ab
+    async def nothing(r): raise web.HTTPNotFound()          # in the hotspot this also catches addresses like /generate_204
+    async def lang(r):
+        if r.match_info["code"] not in i18n.CODES: raise web.HTTPNotFound()
+        return web.FileResponse(i18n.DIR / f"{r.match_info['code']}.json", headers={"Cache-Control": "no-cache"})
     async def state(r): return web.json_response(ctl.public())
     async def patch(r): await ctl.patch(await r.json()); return web.json_response({"ok": True})
     async def action(r): await ctl.action((await r.json())["action"]); return web.json_response({"ok": True})
@@ -415,12 +456,12 @@ def make_app(ctl, background=True):
     async def compare(r): await ctl.set_compare((await r.json())["on"]); return web.json_response({"ok": True})
     async def learn(r):
         a = (await r.json())["action"]
-        if a is not None and a not in ACTIONS: raise ValueError("Aktion")
+        if a is not None and a not in ACTIONS: raise Err("error.unknown", field="action")
         ctl.learn = a; await ctl.broadcast(); return web.json_response({"ok": True})
     async def net(r):
         if not own_host(r.host): raise web.HTTPForbidden()
         d = await r.json(); op = d.pop("op", None); d.pop("id", None)
-        if op not in WEB: raise ValueError("Auftrag unbekannt")
+        if op not in WEB: raise Err("net.error.unknown_request")
         a = await ctl.net.request(op, **d); a.pop("id", None); return web.json_response(a)
     async def ws(r):
         s = web.WebSocketResponse(heartbeat=20); await s.prepare(r); 
@@ -432,7 +473,7 @@ def make_app(ctl, background=True):
         finally: ctl.clients.discard(s); ctl.quiet.pop(s, None)
         if who: await ctl.broadcast()
         return s
-    app.add_routes([web.get("/", index), web.get("/api/state", state), web.post("/api/set", patch), web.post("/api/action", action),
+    app.add_routes([web.get("/", index), web.get("/lang/{code}.json", lang), web.get("/api/state", state), web.post("/api/set", patch), web.post("/api/action", action),
                     web.post("/api/test", test), web.post("/api/learn", learn), web.post("/api/compare", compare), web.post("/api/net", net), web.get("/ws", ws), web.get("/{rest:.*}", nothing)])
     async def start(app):
         app[TASKS] = [asyncio.create_task(ctl.poll()), asyncio.create_task(ctl.inputs()), asyncio.create_task(ctl.front.run()), asyncio.create_task(ctl.now.run()), asyncio.create_task(ctl.net.run())]
@@ -440,7 +481,7 @@ def make_app(ctl, background=True):
         ctl.restart_mqtt()
     async def stop(app):
         for t in app[TASKS]: t.cancel()
-        await asyncio.gather(*app[TASKS], return_exceptions=True)    # Display sauber ausschalten
+        await asyncio.gather(*app[TASKS], return_exceptions=True)    # turn the display off cleanly
         for w in [*ctl.clients, *ctl.quiet]: await w.close()
         if ctl.mqtt: ctl.mqtt.stop(); ctl.mqtt = None
         if ctl._save: ctl._save.cancel(); ctl.write()
@@ -450,11 +491,11 @@ def make_app(ctl, background=True):
 def run():
     import socket
     def listen(port):
-        """IPv4 und IPv6 auf einem Anschluss."""
+        """IPv4 and IPv6 on one port."""
         s = socket.create_server(("", port), family=socket.AF_INET6, dualstack_ipv6=True) if socket.has_dualstack_ipv6() else socket.create_server(("", port))
         s.setblocking(False); return s
     async def main(): return make_app(Control())
-    ports = [int(p) for p in os.environ.get("PISURROUND_PORT", "8080").split(",")]       # im Image "8080,80"
+    ports = [int(p) for p in os.environ.get("PISURROUND_PORT", "8080").split(",")]       # "8080,80" in the image
     web.run_app(main(), sock=[listen(p) for p in ports], access_log=None, print=None)
 
 if __name__ == "__main__": run()

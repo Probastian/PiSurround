@@ -1,5 +1,5 @@
-// Testprogramm ohne Soundkarte: S/PDIF-Rohdaten (S16LE stereo) rein, 6-Kanal-Float raus.
-// Modi: decode = nur Dekoder; full = mit Taktanpassung und DSP, drift in ppm
+// Test program without a sound card: raw S/PDIF data (S16LE stereo) in, 6 channel float out.
+// Modes: decode = decoder only; full = with clock matching and DSP, drift in ppm
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

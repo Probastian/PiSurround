@@ -1,4 +1,4 @@
-"""Hält die Verbindung zum Pi und verteilt seine Meldungen."""
+"""Keeps the connection to the Pi and distributes its messages."""
 from __future__ import annotations
 
 import asyncio
@@ -32,14 +32,14 @@ class PiSurroundCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except PiSurroundError as err:
             raise UpdateFailed(str(err)) from err
         if data["id"] != self.config_entry.unique_id:
-            raise UpdateFailed("Unter dieser Adresse antwortet ein anderes PiSurround-Gerät")
+            raise UpdateFailed("A different PiSurround device answers at this address")
         return data
 
     async def listen(self) -> None:
-        """Läuft, solange der Eintrag geladen ist; verbindet nach Ausfällen neu."""
+        """Runs while the entry is loaded; reconnects after failures."""
         wait = self.retry_min
         while True:
-            reason = "Verbindung getrennt"
+            reason = "Connection closed"
             try:
                 async with self.client.connect() as ws:
                     async for msg in ws:
@@ -47,7 +47,7 @@ class PiSurroundCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                             continue
                         data = msg.json()
                         if data.get("id") != self.config_entry.unique_id:
-                            reason = "Anderes Gerät unter dieser Adresse"
+                            reason = "Different device at this address"
                             break
                         wait = self.retry_min
                         self.async_set_updated_data(data)

@@ -1,4 +1,4 @@
-"""Kleiner Client für die HTTP-/WebSocket-Schnittstelle des Pi."""
+"""Small client for the Pi's HTTP/WebSocket interface."""
 from __future__ import annotations
 
 import asyncio
@@ -9,11 +9,11 @@ from yarl import URL
 
 
 class PiSurroundError(Exception):
-    """Gerät nicht erreichbar oder Antwort unbrauchbar."""
+    """Device unreachable or unusable answer."""
 
 
 class PiSurroundRejected(PiSurroundError):
-    """Gerät hat den Wert abgelehnt."""
+    """The device rejected the value."""
 
 
 class PiSurroundClient:
@@ -22,7 +22,7 @@ class PiSurroundClient:
         self._session = session
 
     async def state(self) -> dict[str, Any]:
-        """Kompletter Zustand; prüft zugleich, ob dort wirklich PiSurround antwortet."""
+        """Complete state; also checks that it really is PiSurround answering."""
         try:
             async with self._session.get(self.url / "api/state", timeout=aiohttp.ClientTimeout(total=8)) as r:
                 r.raise_for_status()
@@ -30,7 +30,7 @@ class PiSurroundClient:
         except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as err:
             raise PiSurroundError(str(err) or type(err).__name__) from err
         if not isinstance(data, dict) or not data.get("id") or "config" not in data:
-            raise PiSurroundError("Keine PiSurround-Antwort")
+            raise PiSurroundError("Not a PiSurround answer")
         return data
 
     async def set(self, **values: Any) -> None:
@@ -43,11 +43,11 @@ class PiSurroundClient:
         try:
             async with self._session.post(self.url / path, json=body, timeout=aiohttp.ClientTimeout(total=8)) as r:
                 if r.status == 400:
-                    raise PiSurroundRejected((await r.json()).get("error", "abgelehnt"))
+                    raise PiSurroundRejected((await r.json()).get("error", "rejected"))
                 r.raise_for_status()
         except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as err:
             raise PiSurroundError(str(err) or type(err).__name__) from err
 
     def connect(self):
-        """Der Pi schickt hierüber jede Änderung von selbst."""
+        """The Pi pushes every change through this."""
         return self._session.ws_connect((self.url / "ws").with_query(client="homeassistant"), heartbeat=20)
