@@ -1,0 +1,38 @@
+partdown 3
+part "Power plate" {
+  // why: fits closely around the plug, so nobody can look into the case; swapped to match the Pi.
+  material "PETG"
+  color "#efe5d6"
+  made by print(walls: 3, infill: 100, supports: false)
+  or made by print(process: "SLS"), material "PA12"
+
+  param pi3: count = 0 in 0..1 "0 = Pi 4 (USB-C), 1 = Pi 3 (Micro-USB)"
+  param play = 0.1 mm in 0..0.3 mm "Gap in the wall"
+  param extra = 0 mm in -1..1 mm "Make the plug opening larger or smaller"
+  let plug_w = [12.8 mm, 12 mm][pi3] + extra
+  let plug_h = [7.2 mm, 8.8 mm][pi3] + extra
+  // Origin: middle of the opening on the outside of the left wall, x points inward, y to the back.
+  // rough: 11.2 mm and 10.6 mm from the board edge follow the Pi drawings, the heights are typical.
+  let cy = [-0.2 mm, 0.4 mm][pi3]
+  let cz = [-0.1 mm, -0.3 mm][pi3]
+
+  // Slim frame outside, 1.2 mm proud, like an escutcheon.
+  // why: the plate goes in from outside, so it can be swapped or fitted after the Pi without opening the case.
+  sketch frame_plan on yz(-1.2 mm) { rim = rect(21.4 mm, 15.2 mm, corner: 2.4 mm) }
+  rim = extrude(frame_plan, 1.2 mm)
+  rim_edge = chamfer(edges(rim.left, rim.sides), 0.5 mm)
+  // Collar through the wall, almost up to the socket.
+  sketch plan on yz(-0.6 mm) { outline = rect(18.5 mm - 2 * play, 13 mm - 2 * play, corner: 1.4 mm) }
+  plate = extrude(plan, 4.6 mm)
+  // Roof and cheek behind it cover the view over and beside the socket.
+  sketch hood_plan on yz(3.8 mm) { hood = rect(12.2 mm, 1.2 mm, center: [-1.5 mm, 4.8 mm]) + rect(1.2 mm, 6.6 mm, center: [-7 mm, 2.1 mm]) }
+  hood = extrude(hood_plan, 9.7 mm)
+  sketch curtain_plan on yz(12.4 mm) { curtain = rect(12.2 mm, 6.6 mm, center: [-1.5 mm, 2.1 mm]) - rect(9.8 mm, 8 mm, center: [-0.1 mm, -1.9 mm]) - rect(4 mm, 4 mm, center: [6 mm, 0.1 mm]) }
+  curtain = extrude(curtain_plan, 1.1 mm)
+  // Opening for the body of the plug.
+  sketch plug_plan on yz(4.1 mm) { plug = rect(plug_w, plug_h, center: [cy, cz], corner: [3.4 mm, 1.6 mm][pi3]) }
+  plug = cut(plug_plan, depth: 6 mm)
+  mouth = chamfer(edges(rim.left, plug.walls), 0.4 mm)
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1])
+  frame print_bed = place(rim.left, at: [0, 0])
+}

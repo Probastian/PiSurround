@@ -1,0 +1,788 @@
+{
+ "title": "Build it",
+ "about": "Print, wire and close the case",
+ "show": "build",
+ "format": "4.160",
+ "buy": [
+  {
+   "name": "{material} filament, warm cream",
+   "parts": [
+    "base.part",
+    "lid.part",
+    "jack_plate.part",
+    "power_plate.part",
+    "board_clip.part",
+    "display_clip.part"
+   ],
+   "note": "About {parts.mass as mass}, for: {parts}. Dark version: forest green.",
+   "inputs": [
+    "material = PETG"
+   ]
+  },
+  {
+   "name": "{material} filament, dusty rose or terracotta",
+   "parts": [
+    "knob.part"
+   ],
+   "note": "About {parts.mass as mass}, for: {parts}. Dark version: cream.",
+   "inputs": [
+    "material = PETG"
+   ]
+  },
+  {
+   "name": "{material} filament, oak",
+   "parts": [
+    "display_panel.part",
+    "leg.part"
+   ],
+   "note": "About {parts.mass as mass}, for: {parts}. Dark version: walnut. Wood PLA clogs fine nozzles, 0.6 mm is more forgiving.",
+   "inputs": [
+    "material = Wood PLA or PETG"
+   ]
+  },
+  {
+   "name": "Felt pads, 8 mm, self-adhesive",
+   "count": 4,
+   "note": "They cover the screws in the legs."
+  },
+  {
+   "name": "Cable, 3.5 mm stereo plug to 2 x RCA",
+   "count": 3,
+   "note": "Long enough to reach the subwoofer. Plug body at most 11 mm thick."
+  },
+  {
+   "name": "Short USB cable, A to B, 30 to 50 cm, side-angled A plug",
+   "count": 1,
+   "note": "There are only 24 to 29 mm in front of the Pi's USB ports. The angled plug may stick out 20 mm at most."
+  },
+  {
+   "name": "Optical cable (Toslink), flexible",
+   "count": 1,
+   "note": "From the TV to the sound card. Cable at most 5 mm thick, plug at most 22 mm long."
+  },
+  {
+   "name": "Jumper wires, socket to open end, 30 cm",
+   "count": 13,
+   "note": "For two encoders and the IR receiver."
+  },
+  {
+   "name": "Jumper wires, socket to socket, 30 cm",
+   "count": 7,
+   "note": "For the display."
+  },
+  {
+   "name": "Thin foam tape, 1 mm",
+   "note": "A short piece, as padding under the display clamps and around the optical cable."
+  },
+  {
+   "name": "Screws for plastic, M2.5 x 6",
+   "count": 4,
+   "note": "For the Raspberry Pi."
+  },
+  {
+   "name": "Black insulating tape",
+   "note": "To cover the lit LEDs."
+  },
+  {
+   "name": "Cable ties, 2.5 to 3.6 mm wide",
+   "count": 5
+  },
+  {
+   "name": "Power supply for your Pi",
+   "count": 1,
+   "note": "Pi 4: USB-C, 5.1 V / 3 A. Pi 3: Micro-USB, 5.1 V / 2.5 A. The plug body must fit the power plate: up to 12.3 x 6.7 mm for USB-C, 11.5 x 8.3 mm for Micro-USB."
+  },
+  {
+   "name": "microSD card, 16 GB or more",
+   "count": 1
+  },
+  {
+   "name": "Solder and heat-shrink tubing"
+  }
+ ],
+ "tools": [
+  "Phillips screwdrivers PH1 and PH2",
+  "Thin plastic pry tool or guitar pick",
+  "10 mm wrench",
+  "Soldering iron",
+  "Hot glue gun",
+  "Side cutters",
+  "Calipers"
+ ],
+ "inputs": [
+  "90 mm <= card.board_w <= 96 mm",
+  "48 mm <= card.board_d <= 53 mm",
+  "11 mm <= base.well_d <= 12 mm",
+  "7.2 mm <= panel.encoder_d <= 7.6 mm",
+  "knob.shaft_len = 15 mm",
+  "64 mm <= display.module_w <= 66 mm",
+  "30 mm <= display.module_h <= 31.2 mm",
+  "1.8 mm <= display.glass_t <= 3.4 mm",
+  "power_plate.pi3 = 0"
+ ],
+ "before": [
+  {
+   "title": "Test the sound card in its own shell",
+   "note": "Don't open anything yet, or you probably can't return it.\nPlug the card into the Pi by USB.\nRun pisurround-cardtest and listen to every channel.\nCheck the optical input with the TV too."
+  },
+  {
+   "title": "Print only the jack plate",
+   "note": "Start with this small, quick part.\nHold it against the closed card from outside.\nDo all six holes sit over the jacks?\nIf not, change “Shift holes sideways” first."
+  },
+  {
+   "title": "Open the sound card and measure it",
+   "note": "Unplug USB. Look for screws, also under the feet.\nPry the shell open all around with the plastic tool.\nTouch the board only at its edges.\nIn the model: {card.board_w as length} x {card.board_d as length}, {card.board_t as length} thick.\nIf yours differs, change the sizes before you print."
+  },
+  {
+   "title": "Measure the display",
+   "note": "This is the Waveshare 2.23inch OLED HAT.\nIn the model: {display.module_w as length} x {display.module_h as length}.\nFrom glass front to board front: {display.glass_t as length}, which is assumed.\nCheck it with calipers, and change “Glass front to board front” if it differs."
+  },
+  {
+   "title": "Print the slatted front before the case",
+   "note": "The visible side lies on the bed, so clean it well.\nLay the display in from behind: the glass must fit its pocket.\nCan you see the whole lit area in the window?\nIf not, change the window at the front."
+  },
+  {
+   "title": "Print the power plate for your Pi",
+   "note": "The plate in the model is for the Pi 4 with USB-C.\nFor a Pi 3, set its value “0 = Pi 4, 1 = Pi 3” to 1, or use the ready-made file.\nPush your plug through it. Too tight? Raise “Make the plug opening larger or smaller”."
+  }
+ ],
+ "flexible": [
+  "encoder",
+  "menu_encoder"
+ ],
+ "steps": [
+  {
+   "title": "Screw on the four legs",
+   "note": "Put each leg into its seat, the wide end up.\nFour screws M3 x 10 from below, hand-tight only.\nStick a felt pad over each screw.",
+   "moves": [
+    {
+     "on": "base",
+     "up": "-z"
+    },
+    {
+     "add": "legs",
+     "on": "base",
+     "from": "-z"
+    },
+    {
+     "add": "leg_screws",
+     "on": "legs",
+     "from": "-z",
+     "by": "screw",
+     "with": "screwdriver"
+    }
+   ]
+  },
+  {
+   "title": "Solder wires to both encoders",
+   "note": "Five wires each, both encoders alike.\nSide with three pins: A, ground (middle), B.\nSide with two pins: switch and ground.\nInsulate every joint with heat-shrink tubing.",
+   "show": [
+    "encoder",
+    "menu_encoder"
+   ]
+  },
+  {
+   "title": "Glue the IR receiver into the front",
+   "note": "Solder three wires and insulate each.\nLens to the front of the pocket, legs to the back.\nHold it with a drop of hot glue.",
+   "moves": [
+    {
+     "add": "ir_eye",
+     "on": "panel",
+     "from": "+y"
+    }
+   ]
+  },
+  {
+   "title": "Plug seven wires into the display",
+   "note": "Use the angled pins at the back, not the long socket strip.\nThe long strip stays empty.\nPrinted labels: RST, DC, CS, CLK, DIN, GND, VCC.\nNote the colors. It comes set to SPI, there is nothing to resolder.",
+   "show": [
+    "display"
+   ]
+  },
+  {
+   "title": "Lay the display behind the window",
+   "note": "Lay the front face down on a soft cloth.\nPeel off the film, and lay the glass down into the pocket.\nThe orange flat cable points down.\nSeen from behind, the wires leave to the left.",
+   "moves": [
+    {
+     "add": "display",
+     "on": "panel",
+     "from": "+y"
+    }
+   ]
+  },
+  {
+   "title": "Hold the display with three clamps",
+   "note": "Two clamps on the left, one at the lower right, seen from the front.\nThe upper right stays free for the wires.\nStick foam tape on each nose.\nRest the noses on the board edge only, not on components.\nTighten the M3 x 8 screws in turns, very lightly.\nToo much pressure can crack the glass.",
+   "moves": [
+    {
+     "add": [
+      "display_clip_tl",
+      "display_clip_l",
+      "display_clip_r"
+     ],
+     "on": "panel",
+     "from": "+y"
+    },
+    {
+     "add": [
+      "display_screw_tl",
+      "display_screw_l",
+      "display_screw_r"
+     ],
+     "on": "panel",
+     "from": "+y",
+     "by": "screw",
+     "with": "screwdriver"
+    }
+   ]
+  },
+  {
+   "title": "Screw both encoders into the front",
+   "note": "Take off the nut, and push the encoder through from behind.\nSnip off its small lug if it's in the way.\nTighten the nut only lightly, wood PLA gives way.\nSeen from the front: menu on the left, volume on the right. Label the wires.",
+   "moves": [
+    {
+     "add": "encoder",
+     "on": "panel",
+     "from": "+y",
+     "by": "screw",
+     "with": "wrench"
+    },
+    {
+     "add": "menu_encoder",
+     "on": "panel",
+     "from": "+y",
+     "by": "screw",
+     "with": "wrench"
+    }
+   ]
+  },
+  {
+   "title": "Slide the front in from above",
+   "note": "All wires hang to the inside.\nSlide it between the opening and the guides until it sits.\nIf it sticks, file the slanted edges a little.\nThe lid will hold it down.",
+   "moves": [
+    {
+     "add": "panel",
+     "on": "base",
+     "from": "+z"
+    }
+   ]
+  },
+  {
+   "title": "Screw the Raspberry Pi to its posts",
+   "note": "Insert the SD card first.\nUSB ports to the front, power socket to the left.\nFour screws M2.5 x 6, hand-tight only.",
+   "moves": [
+    {
+     "add": "pi",
+     "on": "base",
+     "from": "+z"
+    }
+   ]
+  },
+  {
+   "title": "Push the power plate into the left wall",
+   "note": "From outside, the small roof on its back points up.\nPush until the frame touches the wall.\nIf it's loose, add a small drop of hot glue at the edge.\nPlug the power supply in once to try it, then unplug it.",
+   "moves": [
+    {
+     "add": "power_plate",
+     "on": "base",
+     "from": "-x",
+     "by": "press",
+     "with": "hand"
+    }
+   ]
+  },
+  {
+   "title": "Connect the right encoder: volume",
+   "note": "The Pi must have no power.\nPin 1 is at the back, in the row nearer the middle of the Pi.\nA: pin 11 (GPIO 17)\nB: pin 13 (GPIO 27)\nGround: pin 9\nSwitch: pin 15 (GPIO 22)\nSwitch ground: pin 20",
+   "wires": [
+    {
+     "color": [
+      "#e0b020",
+      "#303030",
+      "#3070d0"
+     ],
+     "d": "1.3 mm",
+     "ends": [
+      "attached",
+      "plug"
+     ],
+     "from": [
+      [
+       "encoder",
+       "-2.5 mm",
+       "-5 mm",
+       "-9.4 mm"
+      ],
+      [
+       "encoder",
+       "2.5 mm",
+       "-5 mm",
+       "-9.4 mm"
+      ]
+     ],
+     "to": [
+      [
+       "pi",
+       "-23.2 mm",
+       "-21.40 mm",
+       "10.1 mm"
+      ],
+      [
+       "pi",
+       "-23.2 mm",
+       "-23.94 mm",
+       "10.1 mm"
+      ],
+      [
+       "pi",
+       "-23.2 mm",
+       "-18.86 mm",
+       "10.1 mm"
+      ]
+     ]
+    },
+    {
+     "color": [
+      "#40a050",
+      "#303030"
+     ],
+     "d": "1.3 mm",
+     "ends": [
+      "attached",
+      "plug"
+     ],
+     "from": [
+      [
+       "encoder",
+       "-2.5 mm",
+       "5 mm",
+       "-9.4 mm"
+      ],
+      [
+       "encoder",
+       "2.5 mm",
+       "5 mm",
+       "-9.4 mm"
+      ]
+     ],
+     "to": [
+      [
+       "pi",
+       "-23.2 mm",
+       "-16.32 mm",
+       "10.1 mm"
+      ],
+      [
+       "pi",
+       "-25.8 mm",
+       "-11.24 mm",
+       "10.1 mm"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Connect the left encoder: menu",
+   "note": "A: pin 29 (GPIO 5)\nB: pin 31 (GPIO 6)\nGround: pin 30\nSwitch: pin 33 (GPIO 13)\nSwitch ground: pin 34",
+   "wires": [
+    {
+     "color": [
+      "#e0b020",
+      "#303030",
+      "#3070d0"
+     ],
+     "d": "1.3 mm",
+     "ends": [
+      "attached",
+      "plug"
+     ],
+     "from": [
+      [
+       "menu_encoder",
+       "-2.5 mm",
+       "-5 mm",
+       "-9.4 mm"
+      ],
+      [
+       "menu_encoder",
+       "2.5 mm",
+       "-5 mm",
+       "-9.4 mm"
+      ]
+     ],
+     "to": [
+      [
+       "pi",
+       "-23.2 mm",
+       "1.46 mm",
+       "10.1 mm"
+      ],
+      [
+       "pi",
+       "-25.8 mm",
+       "1.46 mm",
+       "10.1 mm"
+      ],
+      [
+       "pi",
+       "-23.2 mm",
+       "4.00 mm",
+       "10.1 mm"
+      ]
+     ]
+    },
+    {
+     "color": [
+      "#40a050",
+      "#303030"
+     ],
+     "d": "1.3 mm",
+     "ends": [
+      "attached",
+      "plug"
+     ],
+     "from": [
+      [
+       "menu_encoder",
+       "-2.5 mm",
+       "5 mm",
+       "-9.4 mm"
+      ],
+      [
+       "menu_encoder",
+       "2.5 mm",
+       "5 mm",
+       "-9.4 mm"
+      ]
+     ],
+     "to": [
+      [
+       "pi",
+       "-23.2 mm",
+       "6.54 mm",
+       "10.1 mm"
+      ],
+      [
+       "pi",
+       "-25.8 mm",
+       "6.54 mm",
+       "10.1 mm"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Connect the display to the Pi",
+   "note": "Go by the labels printed on the display.\nVCC: pin 17 (3.3 V)\nGND: pin 25\nDIN: pin 19 (GPIO 10)\nCLK: pin 23 (GPIO 11)\nCS: pin 24 (GPIO 8)\nDC: pin 18 (GPIO 24)\nRST: pin 22 (GPIO 25)",
+   "wires": [
+    {
+     "color": [
+      "#8a4fc0",
+      "#3070d0",
+      "#40a050",
+      "#e0b020",
+      "#e07a30",
+      "#303030",
+      "#d03030"
+     ],
+     "d": "1.3 mm",
+     "ends": [
+      "plug",
+      "plug"
+     ],
+     "from": [
+      [
+       "display",
+       "41.4 mm",
+       "5.2 mm",
+       "-5.6 mm"
+      ],
+      [
+       "display",
+       "41.4 mm",
+       "-10 mm",
+       "-5.6 mm"
+      ]
+     ],
+     "to": [
+      [
+       "pi",
+       "-25.8 mm",
+       "-8.70 mm",
+       "10.1 mm"
+      ],
+      [
+       "pi",
+       "-25.8 mm",
+       "-13.78 mm",
+       "10.1 mm"
+      ],
+      [
+       "pi",
+       "-25.8 mm",
+       "-6.16 mm",
+       "10.1 mm"
+      ],
+      [
+       "pi",
+       "-23.2 mm",
+       "-6.16 mm",
+       "10.1 mm"
+      ],
+      [
+       "pi",
+       "-23.2 mm",
+       "-11.24 mm",
+       "10.1 mm"
+      ],
+      [
+       "pi",
+       "-23.2 mm",
+       "-3.62 mm",
+       "10.1 mm"
+      ],
+      [
+       "pi",
+       "-23.2 mm",
+       "-13.78 mm",
+       "10.1 mm"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Connect the IR receiver to the Pi",
+   "note": "With the lens facing you and the legs down:\nleft signal: pin 12 (GPIO 18)\nmiddle ground: pin 14\nright plus: pin 1 (3.3 V, never 5 V)\nCheck the pinout in the datasheet of your type.",
+   "wires": [
+    {
+     "color": [
+      "#e0b020",
+      "#303030",
+      "#d03030"
+     ],
+     "d": "1.3 mm",
+     "ends": [
+      "attached",
+      "plug"
+     ],
+     "from": [
+      [
+       "66.1 mm",
+       "-40 mm",
+       "22.9 mm"
+      ],
+      [
+       "70.1 mm",
+       "-40 mm",
+       "22.9 mm"
+      ]
+     ],
+     "to": [
+      [
+       "pi",
+       "-25.8 mm",
+       "-21.40 mm",
+       "10.1 mm"
+      ],
+      [
+       "pi",
+       "-25.8 mm",
+       "-18.86 mm",
+       "10.1 mm"
+      ],
+      [
+       "pi",
+       "-23.2 mm",
+       "-34.10 mm",
+       "10.1 mm"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Cover the LEDs of the sound card",
+   "note": "Black insulating tape over both LEDs, two layers.\nLeave other components free.",
+   "show": [
+    "card"
+   ]
+  },
+  {
+   "title": "Slide the jack plate in from above",
+   "note": "Push it between the back wall and the guides until it sits.\nThe notch at the top is on the PHONES side.",
+   "moves": [
+    {
+     "on": "base",
+     "up": "+z"
+    },
+    {
+     "add": "jack_plate",
+     "on": "base",
+     "from": "+z"
+    }
+   ]
+  },
+  {
+   "title": "Push the board into the back wall",
+   "note": "Lay it flat, then push it straight back.\nAll six jacks must pass freely through the plate.\nIf it sticks, file the holes. Never force it.",
+   "moves": [
+    {
+     "add": "card",
+     "on": "base",
+     "from": "+z",
+     "slide": [
+      0,
+      "-9 mm",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Secure the board with two clamps",
+   "note": "Push the nose over the board edge.\nIt must not touch any component or solder joint.\nScrews M3 x 10, hand-tight only.\nPlugging in a jack must not move anything.",
+   "moves": [
+    {
+     "add": "clips",
+     "on": "base",
+     "from": "+z"
+    },
+    {
+     "add": "clip_screws",
+     "on": "clips",
+     "from": "+z",
+     "by": "screw",
+     "with": "screwdriver"
+    }
+   ]
+  },
+  {
+   "title": "Connect the sound card to the Pi",
+   "note": "USB-B into the card, the angled USB-A plug into the Pi.\nPi 4: use the left double port, seen from the front.\nPi 3: use the right double port, upper socket.\nLay the cable flat on the floor at the front, under the bend of the optical cable.",
+   "wires": [
+    {
+     "color": [
+      "#303030"
+     ],
+     "d": "4 mm",
+     "ends": [
+      "plug",
+      "plug"
+     ],
+     "from": [
+      "card",
+      "32.7 mm",
+      "-56.2 mm",
+      "7.1 mm"
+     ],
+     "to": [
+      "pi",
+      "18 mm",
+      "45.2 mm",
+      "9.6 mm"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Plug the optical cable into S/PDIF IN",
+   "note": "There are two optical sockets: use IN, not OUT.\nLead it in a wide bend to the right and back over the card.\nLay it into the notch at the back, between PHONES and LINE.\nNever bend it tighter than a 3 cm radius.\nTie it loosely to the tall post on the right, the tie must not squeeze it.",
+   "wires": [
+    {
+     "color": [
+      "#1c1c1e"
+     ],
+     "d": "3 mm",
+     "ends": [
+      "attached",
+      "plug"
+     ],
+     "from": [
+      "59.15 mm",
+      "95 mm",
+      "26.5 mm"
+     ],
+     "to": [
+      "card",
+      "-35.5 mm",
+      "-55.7 mm",
+      "6.6 mm"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Tie down the cables",
+   "note": "Four low bridges in the floor, thread the tie underneath:\nthe bundle from the pin header, in front of the partition,\nfront left: menu knob and USB,\nfront middle: display and USB,\nfront right: volume, IR and USB.\nJust tight enough that nothing rattles. Cut off the ends.\nKeep the processor, the slots in the floor and the slots in the back clear.\nLater, tie the power cable to the rear left leg.",
+   "show": [
+    "base"
+   ]
+  },
+  {
+   "title": "Put on the lid",
+   "note": "Push all cables in from the rim.\nThe tongue closes in on the optical cable; fill the rest with foam tape.\nThe lid must lie on without pressure.",
+   "moves": [
+    {
+     "add": "lid",
+     "on": "base",
+     "from": "+z"
+    }
+   ]
+  },
+  {
+   "title": "Screw down the lid from below",
+   "note": "Four screws M3 x 20, crosswise.\nStop as soon as the head touches.",
+   "moves": [
+    {
+     "on": "base",
+     "up": "-z"
+    },
+    {
+     "add": "screws",
+     "on": "base",
+     "from": "-z",
+     "by": "screw",
+     "with": "screwdriver"
+    }
+   ]
+  },
+  {
+   "title": "Push on both knobs",
+   "note": "Flat side of the shaft to the flat side in the knob.\nBoth must press in without rubbing.",
+   "moves": [
+    {
+     "on": "base",
+     "up": "+z"
+    },
+    {
+     "add": "knob",
+     "on": "encoder",
+     "from": "-y",
+     "by": "press",
+     "with": "hand"
+    },
+    {
+     "add": "menu_knob",
+     "on": "menu_encoder",
+     "from": "-y",
+     "by": "press",
+     "with": "hand"
+    }
+   ]
+  },
+  {
+   "title": "Start it up quietly",
+   "note": "Plug in FRONT: RCA to FL and FR.\nPlug in REAR: RCA to RL and RR.\nPlug in C/SW: RCA to center and sub.\nTurn the subwoofer down low.\nPlug the power supply into the Pi on the left, and listen to a test tone on each channel.\nIf the display stays dark, cut the power and check the seven wires.\nIf C and SW are swapped, swap the two RCA plugs.\nThe lid has no vents, so check the processor temperature after 30 minutes and again after two hours.\nKeep a hand's width free behind the case, and don't stand it on cloth.",
+   "moves": [
+    {
+     "add": "display_image",
+     "on": "display",
+     "from": "-y"
+    }
+   ]
+  }
+ ]
+}

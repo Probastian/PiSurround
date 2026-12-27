@@ -1,0 +1,37 @@
+partdown 3
+part "OLED display" {
+  material "FR4" (density: 1850 kg/m3)
+  color "#08090a"
+  bought
+  designation "Waveshare 2.23inch OLED HAT, 128 x 32, SPI, white"
+  mass 19 g
+  // why: board 65 x 30.8, holes 58 apart and 3.8 above the lower edge are from the maker's drawing.
+  // rough: glass, lit area and pin position are read from product photos, the thicknesses are assumed.
+  param module_w = 65 mm in 64..66 mm "Board width"
+  param module_h = 30.8 mm in 30..31.2 mm "Board height"
+  param glass_t = 2.4 mm in 1.8..3.4 mm "Glass front to board front"
+  param pcb_t = 1.6 mm in 1..2 mm "Board thickness"
+  // The lit area sits above the middle of the board.
+  let drop = -5.85 mm
+  let clamp_t = glass_t + pcb_t
+  // z = 0 is the front of the glass, the origin is the middle of the lit area, +z points to the viewer.
+  sketch pcb_plan on xy(-glass_t) { outline = rect(module_w, module_h, center: [0, drop], corner: 3 mm) - repeat(circle(d: 3 mm), at: [[-29 mm, drop - module_h / 2 + 3.8 mm], [29 mm, drop - module_h / 2 + 3.8 mm]]) }
+  pcb = extrude(pcb_plan, pcb_t, down: true)
+  sketch glass_plan on xy { outline = rect(62.4 mm, 24.2 mm, center: [0, -2.7 mm]) }
+  glass = extrude(glass_plan, glass_t + 0.1 mm, down: true)
+  // Flat cable, folded around the lower edge of the glass.
+  sketch flex_plan on xy(-1.4 mm) { flex = rect(12.5 mm, 4.2 mm, center: [0, -16.6 mm]) }
+  flex = extrude(flex_plan, glass_t - 1.4 mm + 0.1 mm, down: true)
+  // Socket strip for a Pi, stays unused here.
+  sketch socket_plan on xy(-clamp_t) { socket = rect(51 mm, 5 mm, center: [0, drop - module_h / 2 + 3.8 mm]) }
+  socket = extrude(socket_plan, 8.5 mm, down: true)
+  // Seven pins, on the right seen from the front, with cables plugged on.
+  sketch plug_plan on xy(-clamp_t) { plug = rect(16.5 mm, 17.8 mm, center: [33.2 mm, -2.3 mm]) }
+  plug = extrude(plug_plan, 2.6 mm, down: true)
+
+  color pcb.sides + pcb.end + pcb.start "#1f4f7a"
+  color flex.sides + flex.start "#8a5a1c"
+  color socket.sides + socket.end "#26282b"
+  color plug.sides + plug.end "#26282b"
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1])
+}

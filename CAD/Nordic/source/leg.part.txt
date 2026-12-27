@@ -1,0 +1,20 @@
+partdown 3
+part "Leg" {
+  // why: tapered like the legs of a mid-century sideboard; they also give the vents in the floor 9 mm of air.
+  material "Wood PLA" (density: 1180 kg/m3)
+  color "#bd8850"
+  made by print(walls: 4, infill: 60, supports: false)
+  or made by print(walls: 4, infill: 60, supports: false), material "PETG"
+  or made by turn, material "Oak" (density: 700 kg/m3)
+
+  param height = 9 mm in 8..14 mm "Leg height"
+  // Tapered leg; z = 0 lies in the seat under the floor, +z points down to the shelf.
+  sketch plan on xy { outline = circle(d: 12 mm) }
+  leg = extrude(plan, height + 0.5 mm, draft: 10 deg)
+  // The screw head sinks in, a felt pad covers it.
+  // why: 6.5 mm of leg under the head let a 10 mm screw bite 3.5 mm into the floor.
+  screw_hole = hole(leg.end, at: [0, 0], d: 3.4 mm, counterbore_d: 6 mm, counterbore_depth: height + 0.5 mm - 6.5 mm)
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1])
+  frame screw = place(origin: [0, 0, 6.5 mm], z: [0, 0, 1])
+  frame print_bed = place(leg.bottom, at: [0, 0])
+}

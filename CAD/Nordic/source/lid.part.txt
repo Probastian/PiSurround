@@ -1,0 +1,61 @@
+partdown 3
+part "Lid" {
+  material "PETG"
+  color "#efe5d6"
+  made by print(walls: 3, infill: 20, supports: false)
+  or made by print(process: "SLS"), material "PA12"
+
+  use base = part("base.part")
+  param thick = 3 mm in 2.6..4 mm "Lid thickness"
+  param gap = 0.3 mm in 0.2..0.5 mm "Gap to the base"
+  let z0 = 34.6 mm
+  let top_z = z0 + thick
+  let wall = base.wall
+  let w = 172 mm
+  let d = 132 mm
+  let x0 = -1.1 mm
+  let y0 = 14 mm
+
+  // Lid plate, same outline as the base.
+  sketch plan on xy(z0) { outline = rect(w, d, center: [x0, y0], corner: 10 mm) }
+  plate = extrude(plan, thick)
+  // Soft upper edge, a chamfer prints without supports.
+  top_edge = chamfer(edges(plate.top, plate.sides), 2 mm)
+  seam_edge = chamfer(edges(plate.bottom, plate.sides), 0.6 mm)
+
+  // Rim that centers the lid; it also holds down the jack plate and the wooden front.
+  sketch lip_plan on xy(z0 + 0.5 mm) {
+    ring = rect(w - 2 * wall - 2 * gap, d - 2 * wall - 2 * gap, center: [x0, y0], corner: 10 mm - wall - gap) - rect(w - 3.2 mm - 2 * wall - 2 * gap, d - 3.2 mm - 2 * wall - 2 * gap, center: [x0, y0], corner: 8.4 mm - wall - gap)
+    gone = rect(10 mm, 8 mm, center: [59.15 mm, 76 mm]) + rect(92 mm, 10 mm, center: [x0, -48 mm])
+    keeper = ring - gone
+  }
+  lip = extrude(lip_plan, 4 mm, down: true)
+  // Screw bosses, screwed from below.
+  sketch boss_plan on xy(z0 + 0.5 mm) { bosses = repeat(circle(d: 6.4 mm), at: [[-80.3 mm, -43.4 mm], [78.1 mm, -43.4 mm], [78.6 mm, 67.2 mm], [-80.2 mm, 72.1 mm]]) }
+  bosses = extrude(boss_plan, 10.2 mm, down: true)
+  pilots = hole(bosses.bottom, at: [[-80.3 mm, 43.4 mm], [78.1 mm, 43.4 mm], [78.6 mm, -67.2 mm], [-80.2 mm, -72.1 mm]], d: 2.6 mm, depth: 11 mm)
+
+  // Tongue with an arch, so only a round hole for the cable stays open and nobody can look past it.
+  sketch tongue_plan on xz(-80 mm + 0.2 mm) { tongue = rect(5 mm, 8 mm, center: [59.15 mm, 31.4 mm]) - circle(d: 5.2 mm, center: [59.15 mm, 26.1 mm]) }
+  tongue = extrude(tongue_plan, 2.4 mm)
+
+  // Concentric arcs like a carved rug, tone on tone. why: the lid has no vents, and its top is printed on the bed.
+  param carve = 0.6 mm in 0.4..0.8 mm "Depth of the arcs"
+  sketch arc_plan on xy(top_z) {
+    field = rect(w - 20 mm, d - 20 mm, center: [x0, y0], corner: 5 mm)
+    r1 = circle(r: 16 mm, center: [42 mm, 70 mm])
+    r2 = circle(r: 32 mm, center: [42 mm, 70 mm]) - circle(r: 30.6 mm, center: [42 mm, 70 mm])
+    r3 = circle(r: 46.6 mm, center: [42 mm, 70 mm]) - circle(r: 45.2 mm, center: [42 mm, 70 mm])
+    r4 = circle(r: 61.2 mm, center: [42 mm, 70 mm]) - circle(r: 59.8 mm, center: [42 mm, 70 mm])
+    r5 = circle(r: 75.8 mm, center: [42 mm, 70 mm]) - circle(r: 74.4 mm, center: [42 mm, 70 mm])
+    r6 = circle(r: 90.4 mm, center: [42 mm, 70 mm]) - circle(r: 89 mm, center: [42 mm, 70 mm])
+    r7 = circle(r: 105 mm, center: [42 mm, 70 mm]) - circle(r: 103.6 mm, center: [42 mm, 70 mm])
+    r8 = circle(r: 119.6 mm, center: [42 mm, 70 mm]) - circle(r: 118.2 mm, center: [42 mm, 70 mm])
+    r9 = circle(r: 134.2 mm, center: [42 mm, 70 mm]) - circle(r: 132.8 mm, center: [42 mm, 70 mm])
+    arcs = (r1 + r2 + r3 + r4 + r5 + r6 + r7 + r8 + r9) & field
+  }
+  arcs = cut(arc_plan, depth: carve)
+
+  frame o = place(origin: [0, 0, 0], z: [0, 0, 1])
+  frame print_bed = place(plate.top, at: [x0, y0])
+}

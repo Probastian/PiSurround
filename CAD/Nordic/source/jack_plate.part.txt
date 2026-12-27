@@ -1,0 +1,31 @@
+partdown 3
+part "Jack plate" {
+  material "PETG"
+  color "#efe5d6"
+  made by print(walls: 3, infill: 100, supports: false)
+  or made by print(process: "SLS"), material "PA12"
+
+  use card = part("sound_board.part")
+  // why: sizes from photos are rough, so print only this small part first and hold it against the real card.
+  param thick = 2 mm in 1.6..2.1 mm "Plate thickness"
+  param play_x = 1 mm in 0.4..2 mm "Sideways play"
+  param play_z = 2.6 mm in 1..4 mm "Vertical play"
+  param shift_x = 0 mm in -2..2 mm "Shift holes sideways"
+  param shift_z = 0 mm in -2..2 mm "Shift holes up or down"
+  // The lower edge stands on the floor, the board lies 5 mm above it.
+  let hole_z = 5 mm + card.board_t + card.axis_h + shift_z
+
+  sketch plan on xz { outline = rect(102.4 mm, 28 mm, center: [-3.3 mm, 14 mm], corner: 1 mm) }
+  plate = extrude(plan, thick)
+  // Upright slots for the six jack collars.
+  sketch hole_plan on xz { slots = repeat(slot(from: [shift_x, hole_z - play_z / 2], to: [shift_x, hole_z + play_z / 2], width: card.barrel_d + play_x), at: [[36.7 mm, 0], [22.6 mm, 0], [8.6 mm, 0], [-7.9 mm, 0], [-22 mm, 0], [-36.2 mm, 0]]) }
+  jack_slots = cut(hole_plan)
+  // The notch at the top marks the headphone side.
+  sketch mark_plan on xz { mark = circle(d: 4 mm, center: [40 mm, 28 mm]) }
+  mark = cut(mark_plan)
+  // Passage for the optical cable, in line with the exit in the back wall.
+  sketch pass_plan on xz { pass = rect(8 mm, 20 mm, center: [29.65 mm, 30.8 mm], corner: 1.5 mm) }
+  pass = cut(pass_plan)
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1])
+  frame print_bed = place(plate.front, at: [-3.3 mm, 14 mm])
+}

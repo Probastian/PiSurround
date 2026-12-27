@@ -1,0 +1,92 @@
+partdown 3
+part "Sound card board" {
+  material "FR4" (density: 1850 kg/m3)
+  color "#2f8a4c"
+  bought
+  designation "LogiLink UA0099, without its shell"
+  mass 45 g
+  // rough: measured on maker photos (shell 100 x 60 x 26) and on a photo of an opened Sweex SC016 with the same labels. About 1 mm uncertain, heights more.
+  // Origin: underside, jack edge, middle of the row of jacks. Headphones are at +x.
+  param board_w = 93 mm in 90..96 mm "Board width"
+  param board_d = 50.5 mm in 48..53 mm "Board depth"
+  param board_t = 1.6 mm in 1..2 mm "Board thickness"
+  param barrel_d = 6.2 mm in 5..8 mm "Jack collar"
+  param axis_h = 7.2 mm in 5.5..9 mm "Jack axis above the board"
+  let right_x = 44.6 mm
+  let mid_x = right_x - board_w / 2
+  let ax = board_t + axis_h
+
+  sketch plan on xy { outline = rect(board_w, board_d, center: [mid_x, -board_d / 2]) }
+  board = extrude(plan, board_t)
+  corner_holes = hole(board.top, at: [[right_x - 2.5 mm, -2.5 mm], [right_x - 2.5 mm, 2.5 mm - board_d], [right_x - board_w + 2.5 mm, -2.5 mm], [right_x - board_w + 2.5 mm, 2.5 mm - board_d]], d: 2.2 mm)
+
+  // Six jacks in their real order and color.
+  sketch j1_plan on board.top { j1 = rect(8.6 mm, 15 mm, center: [36.7 mm, -7.5 mm]) }
+  j1 = extrude(j1_plan, 11.5 mm)
+  sketch j2_plan on board.top { j2 = rect(8.6 mm, 15 mm, center: [22.6 mm, -7.5 mm]) }
+  j2 = extrude(j2_plan, 11.5 mm)
+  sketch j3_plan on board.top { j3 = rect(8.6 mm, 15 mm, center: [8.6 mm, -7.5 mm]) }
+  j3 = extrude(j3_plan, 11.5 mm)
+  sketch j4_plan on board.top { j4 = rect(8.6 mm, 15 mm, center: [-7.9 mm, -7.5 mm]) }
+  j4 = extrude(j4_plan, 11.5 mm)
+  sketch j5_plan on board.top { j5 = rect(8.6 mm, 15 mm, center: [-22 mm, -7.5 mm]) }
+  j5 = extrude(j5_plan, 11.5 mm)
+  sketch j6_plan on board.top { j6 = rect(8.6 mm, 15 mm, center: [-36.2 mm, -7.5 mm]) }
+  j6 = extrude(j6_plan, 11.5 mm)
+  // Two microphone jacks on the short side, they stay inside.
+  sketch mic_plan on board.top { mics = rect(15 mm, 8.6 mm, center: [39 mm, -20.8 mm]) + rect(15 mm, 8.6 mm, center: [39 mm, -32.2 mm]) }
+  mics = extrude(mic_plan, 11.5 mm)
+  sketch mic_barrel_plan on yz(46.5 mm) { barrels = circle(d: barrel_d, center: [-20.8 mm, ax]) + circle(d: barrel_d, center: [-32.2 mm, ax]) }
+  mic_barrels = extrude(mic_barrel_plan, 4 mm)
+  sketch barrel_plan on xz { barrels = repeat(circle(d: barrel_d), at: [[36.7 mm, ax], [22.6 mm, ax], [8.6 mm, ax], [-7.9 mm, ax], [-22 mm, ax], [-36.2 mm, ax]]) }
+  jack_barrels = extrude(barrel_plan, 4.2 mm, down: true)
+  sketch bore_plan on xz(9.8 mm) { bores = repeat(circle(d: 3.6 mm), at: [[36.7 mm, ax], [22.6 mm, ax], [8.6 mm, ax], [-7.9 mm, ax], [-22 mm, ax], [-36.2 mm, ax]]) }
+  jack_bores = cut(bore_plan, depth: 14 mm)
+
+  // Opposite: optical input, optical output and USB-B.
+  sketch opt_plan on board.top { opt = rect(10 mm, 14 mm, center: [-35.5 mm, 2 mm - board_d]) + rect(10 mm, 14 mm, center: [-20.2 mm, 2 mm - board_d]) }
+  optical = extrude(opt_plan, 10 mm)
+  sketch opt_hole_plan on optical.front { sockets = rect(7 mm, 7 mm, center: [-35.5 mm, board_t + 5 mm], corner: 1 mm) + rect(7 mm, 7 mm, center: [-20.2 mm, board_t + 5 mm], corner: 1 mm) }
+  opt_sockets = cut(opt_hole_plan, depth: 6 mm)
+  sketch usb_plan on board.top { usb = rect(12 mm, 16.5 mm, center: [32.7 mm, 2.7 mm - board_d]) }
+  usb = extrude(usb_plan, 11 mm)
+  sketch usb_hole_plan on usb.front { socket = rect(8.4 mm, 7.8 mm, center: [32.7 mm, board_t + 5.5 mm], corner: 1 mm) }
+  usb_socket = cut(usb_hole_plan, depth: 9 mm)
+
+  // CM6206, crystal, capacitors, buttons and the two LEDs.
+  sketch chip_plan on board.top { chip = rect(7 mm, 7 mm, center: [5.5 mm, -39.6 mm]) }
+  chip = extrude(chip_plan, 1.5 mm)
+  sketch quartz_plan on board.top { quartz = slot(from: [-12.4 mm, -37.6 mm], to: [-6.4 mm, -37.6 mm], width: 4 mm) }
+  quartz = extrude(quartz_plan, 3.6 mm)
+  sketch cap_plan on board.top { caps = repeat(circle(d: 5.6 mm), at: [[8.3 mm, -28.2 mm], [8.3 mm, -19.4 mm], [-11 mm, -28.2 mm], [-11 mm, -19.4 mm], [-19.9 mm, -28.2 mm], [-19.9 mm, -19.4 mm], [-31.4 mm, -28.2 mm], [-31.4 mm, -19.4 mm]]) }
+  caps = extrude(cap_plan, 8 mm)
+  sketch big_cap_plan on board.top { big_caps = repeat(circle(d: 9 mm), at: [[20.4 mm, -30 mm], [22 mm, -20.6 mm]]) }
+  big_caps = extrude(big_cap_plan, 11 mm)
+  sketch button_plan on board.top { buttons = repeat(rect(5.4 mm, 5.4 mm), at: [[-0.6 mm, -31 mm], [-0.6 mm, -22 mm], [-0.6 mm, -12.4 mm], [-0.6 mm, -3.8 mm]]) }
+  buttons = extrude(button_plan, 3.4 mm)
+  sketch cap_tops on buttons.top { stems = repeat(circle(d: 3.4 mm), at: [[-0.6 mm, -31 mm], [-0.6 mm, -22 mm], [-0.6 mm, -12.4 mm], [-0.6 mm, -3.8 mm]]) }
+  stems = extrude(cap_tops, 4 mm)
+  sketch led_plan on board.top { leds = circle(d: 3 mm, center: [0.8 mm, -48.2 mm]) + circle(d: 3 mm, center: [0.8 mm, -43.4 mm]) }
+  leds = extrude(led_plan, 8 mm)
+
+  color j1.sides + j1.end "#26282b"
+  color j2.sides + j2.end "#3f8fd6"
+  color j3.sides + j3.end "#7ccf5a"
+  color j4.sides + j4.end "#26282b"
+  color j5.sides + j5.end "#e09a34"
+  color j6.sides + j6.end "#26282b"
+  color mics.sides + mics.end "#d97f8c"
+  color mic_barrels.sides + mic_barrels.end "#d97f8c"
+  color jack_barrels.sides + jack_barrels.end "#b9bdc2"
+  color optical.sides + optical.end "#26282b"
+  color usb.sides + usb.end "#b9bdc2"
+  color chip.sides + chip.end "#26282b"
+  color quartz.sides + quartz.end "#b9bdc2"
+  color caps.sides "#26282b"
+  color caps.end "#b9bdc2"
+  color big_caps.sides "#26282b"
+  color big_caps.end "#b9bdc2"
+  color stems.sides + stems.end "#26282b"
+  color leds.sides + leds.end "#e8ecef"
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1])
+}

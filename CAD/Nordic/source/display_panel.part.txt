@@ -1,0 +1,72 @@
+partdown 3
+part "Slatted front" {
+  // why: wood PLA gives an oak-like surface without finishing; the front sits far from the Pi processor.
+  material "Wood PLA" (density: 1180 kg/m3)
+  color "#bd8850"
+  made by print(walls: 3, infill: 40, supports: false)
+  or made by print(walls: 3, infill: 40, supports: false), material "PETG"
+  or made by print(process: "SLS"), material "PA12"
+
+  use base = part("base.part")
+  // why: the lit area is 55 x 13.1; the window hides the traces and the flat cable below it.
+  param win_w = 57.4 mm in 55..61 mm "Window width"
+  param win_h = 15.4 mm in 13..17 mm "Window height"
+  param win_dx = 0 mm in -2..2 mm "Shift window sideways"
+  param win_dz = 0 mm in -1.5..1.5 mm "Shift window up or down"
+  param gap = 0.25 mm in 0.15..0.4 mm "Gap in the opening"
+  param skin = 1 mm in 0.8..1.4 mm "Rim in front of the glass"
+  param encoder_d = 7.4 mm in 6.5..9 mm "Hole for the encoder"
+  param knob_x = 54 mm in 53..55 mm "Knob distance from the middle"
+  param ir_d = 4.6 mm in 4..6 mm "Window for the IR receiver"
+  param post_h = 4.7 mm in 4.2..6.5 mm "Height of the clamp posts"
+  let t = base.wall
+  // Origin: middle of the window on the outside of the front, y points inward.
+  let half = 75 mm - gap
+  let low = 6.1 mm + gap - 22.9 mm
+  let high = 34.6 mm - 0.2 mm - 22.9 mm
+
+  sketch out_plan on xz { outline = rect(2 * half, high - low, center: [0, (high + low) / 2]) }
+  sketch in_plan on xz(-t) { outline = rect(2 * (half + t), high - low + t, center: [0, (high + low - t) / 2]) }
+  plate = loft([in_plan, out_plan])
+  // Vertical slats like a tambour sideboard, one even rhythm on both sides of a calm field for the display.
+  // why: knobs and IR window each sit in the middle of a slat; V grooves print face down without supports or bridges.
+  let slat = (69.2 mm - knob_x) / 3
+  param groove = 1.1 mm in 0.7..1.2 mm "Groove depth"
+  sketch slat_plan on xy {
+    cutter = polygon([[-1.1 mm, -0.1 mm], [1.1 mm, -0.1 mm], [0, groove]])
+    grooves = repeat(cutter, at: row(from: [knob_x - 2.5 * slat, 0], to: [knob_x + 3.5 * slat, 0], count: 7)) + repeat(cutter, at: row(from: [-knob_x - 3.5 * slat, 0], to: [2.5 * slat - knob_x, 0], count: 7))
+  }
+  slats = cut(slat_plan)
+  // Window with a beveled edge.
+  sketch win_plan on xz { win = rect(win_w, win_h, center: [win_dx, win_dz], corner: 1 mm) }
+  window = cut(win_plan)
+  win_edge = chamfer(edges(plate.front, window.walls), 0.3 mm)
+  // why: the glass comes within 1 mm of the front, so the display looks flush. The pocket guides it and is open below for the flat cable.
+  sketch glass_plan on xz(-skin) { glass = rect(63.6 mm, 25.4 mm, center: [0, -2.7 mm], corner: 0.6 mm) }
+  glass_pocket = cut(glass_plan, depth: t - skin + 1 mm)
+  sketch flex_plan on xz(-skin - 1 mm) { flex = rect(18 mm, 14 mm, center: [0, -20 mm]) }
+  flex_pocket = cut(flex_plan, depth: t)
+  // Three posts for the clamps: two on the left, one at the lower right. why: the cables plug in at the upper right.
+  sketch post_plan on xz(-t + 0.5 mm) { posts = repeat(circle(d: 7 mm), at: [[-37.5 mm, 5.5 mm], [37.5 mm, -15 mm], [-37.5 mm, -15 mm]]) }
+  posts = extrude(post_plan, post_h + 0.5 mm, down: true)
+  pilots = hole(posts.back, at: [[37.5 mm, 5.5 mm], [37.5 mm, -15 mm], [-37.5 mm, -15 mm]], d: 2.6 mm, depth: post_h + t - 1.6 mm)
+  // rough: pocket for a TSOP4838, legs to the back, held with hot glue.
+  sketch ir_plan on xz(-t + 0.5 mm) { holder = rect(8.6 mm, 10 mm, center: [69.2 mm, 0], corner: 0.8 mm) }
+  ir_holder = extrude(ir_plan, 5.5 mm, down: true)
+  sketch ir_pocket_plan on ir_holder.back { pocket = rect(6.4 mm, 7.4 mm, center: [-69.2 mm, 0]) }
+  ir_pocket = cut(ir_pocket_plan, depth: 5.8 mm)
+  ir_window = hole(plate.front, at: [69.2 mm, 0], d: ir_d, depth: 3 mm)
+
+  // Encoders right in the front: menu and source on the left, volume on the right.
+  encoder_holes = hole(plate.front, at: [[-knob_x, 0], [knob_x, 0]], d: encoder_d)
+
+  frame knob_seat = place(plate.front, at: [knob_x, 0])
+  frame menu_seat = place(plate.front, at: [-knob_x, 0])
+  frame ir_seat = place(origin: [69.2 mm, 3 mm, 0], z: [0, -1, 0], x: [1, 0, 0])
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1])
+  frame display_seat = place(origin: [0, skin, 0], z: [0, -1, 0], x: [1, 0, 0])
+  frame clip_tl = place(origin: [-37.5 mm, t + post_h, 5.5 mm], z: [0, 1, 0], x: [-1, 0, 0])
+  frame clip_l = place(origin: [-37.5 mm, t + post_h, -15 mm], z: [0, 1, 0], x: [-1, 0, 0])
+  frame clip_r = place(origin: [37.5 mm, t + post_h, -15 mm], z: [0, 1, 0], x: [1, 0, 0])
+  frame print_bed = place(plate.front, at: [0, 0])
+}

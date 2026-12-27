@@ -1,0 +1,22 @@
+partdown 3
+part "Display clamp" {
+  material "PETG"
+  color "#efe5d6"
+  made by print(walls: 3, infill: 100, supports: false)
+  or made by print(process: "SLS"), material "PA12"
+
+  use display = part("display.part")
+  use panel = part("display_panel.part")
+  // Origin: middle of the post top, +x points away from the display, the nose rests on the board edge.
+  let nose_h = max(panel.post_h + panel.t - panel.skin - display.clamp_t, 0.2 mm)
+  sketch plan on xy { bar = rect(11.8 mm, 7 mm, center: [-2 mm, 0], corner: 1 mm) }
+  bar = extrude(plan, 3 mm)
+  sketch nose_plan on bar.bottom { nose = rect(2.7 mm, 7 mm, center: [-6.55 mm, 0], corner: 0.8 mm) }
+  nose = extrude(nose_plan, nose_h)
+  // Short slot for aligning.
+  sketch slot_plan on bar.top { travel = slot(from: [-0.5 mm, 0], to: [0.5 mm, 0], width: 3.4 mm) }
+  travel = cut(slot_plan)
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1])
+  frame screw = place(bar.top, at: [0, 0])
+  frame print_bed = place(bar.top, at: [-2 mm, 0])
+}

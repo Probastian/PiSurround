@@ -1,0 +1,11 @@
+partdown 3
+part "Example picture" {
+  material "Light" (density: 1 kg/m3)
+  color "#ffffff"
+  bought
+  designation ""
+  // Only the lit pixels of the display, not a real part.
+  // why: every dot is one real pixel of 128 x 32, painted by the software of the device; a mesh shows them bright, without outlines.
+  lit = import("pixels.stl")
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1])
+}

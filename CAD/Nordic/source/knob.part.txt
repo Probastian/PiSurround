@@ -1,0 +1,41 @@
+partdown 3
+part "Knob" {
+  material "PETG"
+  color "#c4806a"
+  made by print(walls: 3, infill: 40, layer: 0.16 mm, supports: false)
+  or made by print(process: "SLS"), material "PA12"
+
+  param knob_d = 20 mm in 19..24 mm "Diameter"
+  // rough: shaft length from the mounting face; EC11 encoders come in several lengths.
+  param shaft_len = 15 mm in 13..25 mm "Shaft length from the mounting face"
+  param bore_d = 6.1 mm in 5.9..6.4 mm "Bore"
+  let gap = 1.2 mm
+  let bore_top = shaft_len - 2.8 mm - gap
+  let height = bore_top + 3 mm
+
+  // Slightly tapered body, like a turned drawer pull; z = 0 is the back.
+  sketch plan on xy { outline = circle(d: knob_d) }
+  knob = extrude(plan, height, draft: 4 deg)
+  rim = chamfer(edges(knob.top, knob.sides), 1.2 mm)
+  // One turned ring on the face.
+  sketch ring_plan on knob.top { ring = circle(d: 12.4 mm) - circle(d: 11 mm) }
+  ring = cut(ring_plan, depth: 0.6 mm)
+  // Hollow for the nut and the springy hub.
+  sketch hollow_plan on knob.bottom { hollow = circle(d: knob_d - 6.4 mm) }
+  hollow = cut(hollow_plan, depth: bore_top - 1 mm)
+  // Hub with a D bore, slit so that it springs on the shaft.
+  sketch hub_plan on xy(3.4 mm) {
+    ring = circle(d: 10.4 mm) - (circle(d: bore_d) - rect(8 mm, 4 mm, center: [0, bore_d / 2 - 1.5 mm + 2 mm]))
+    slit = rect(12 mm, 1.2 mm)
+    hub = ring - slit
+  }
+  hub = extrude(hub_plan, to: hollow.floor)
+  sketch bore_plan on xy(bore_top) { bore = circle(d: bore_d) - rect(8 mm, 4 mm, center: [0, bore_d / 2 - 1.5 mm + 2 mm]) }
+  bore = cut(bore_plan, depth: 2 mm)
+  // Fine notch at the rim to feel while turning. why: no pointer, because an endless encoder has no zero position.
+  sketch notch_plan on knob.top { notch = slot(from: [0, 6.5 mm], to: [0, 12 mm], width: 1.4 mm) }
+  notch = cut(notch_plan, depth: 0.8 mm)
+
+  frame back = place(origin: [0, 0, -gap], z: [0, 0, -1])
+  frame print_bed = place(knob.top, at: [0, 0])
+}

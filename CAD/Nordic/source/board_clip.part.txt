@@ -1,0 +1,21 @@
+partdown 3
+part "Board clamp" {
+  material "PETG"
+  color "#efe5d6"
+  made by print(walls: 3, infill: 100, supports: false)
+  or made by print(process: "SLS"), material "PA12"
+
+  use card = part("sound_board.part")
+  param width = 8 mm in 6..8 mm "Width"
+  param grip = 1.6 mm in 1..2.5 mm "Reach over the board"
+  let under = card.board_t + 0.1 mm
+  // Profile: y = 0 is the board edge, the nose reaches over it.
+  sketch profile on yz { side = polygon([[-15 mm, 0], [0, 0], [0, under], [grip, under], [grip, under + 1.6 mm], [0.4 mm, 4.4 mm], [-15 mm, 4.4 mm]]) }
+  clip = extrude(profile, width, both: true)
+  // Slot: push the clamp against the real board edge.
+  sketch slot_plan on clip.top { travel = slot(from: [0, -10.7 mm], to: [0, -6.7 mm], width: 3.5 mm) }
+  travel = cut(slot_plan)
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1])
+  frame screw = place(clip.top, at: [0, -8.7 mm])
+  frame print_bed = place(clip.left, at: [6.7 mm, 2 mm])
+}

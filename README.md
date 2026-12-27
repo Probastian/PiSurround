@@ -5,6 +5,8 @@
 Your TV or console sends Dolby Digital, DTS or stereo over one optical cable. PiSurround decodes it, applies room correction and an equalizer,
 and feeds the six inputs of an active 5.1 subwoofer or amplifier. It started as a replacement for a Teufel ControlStation 2.
 
+![PiSurround in the Nordic case, light and dark](CAD/Nordic/images/colours.png)
+
 ## Features
 
 - **Decodes** Dolby Digital, DTS and PCM from the optical input, with automatic switching and protection against loud noise

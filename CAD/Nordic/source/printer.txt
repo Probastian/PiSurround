@@ -1,0 +1,1 @@
+{"name": "Printer with 220 x 220 mm", "bed": ["220 mm", "220 mm", "220 mm"]}
