@@ -63,3 +63,9 @@ Early days: the software is tested on a PC with real Dolby and DTS streams, and 
 
 - Turn the subwoofer down before the first start. A decoder fault can be loud.
 - The web interface has **no password**. Run it on your home network only and never forward its port on the router.
+
+## Contributing and licences
+
+Reports and pull requests are welcome, see [CONTRIBUTING](CONTRIBUTING.md). Security problems: [SECURITY](SECURITY.md).
+PiSurround is under the [MIT licence](LICENSE), the cases in `CAD` are under [CC BY 4.0](CAD/LICENSE.md).
+Software from others and trademarks are listed in [THIRD_PARTY](THIRD_PARTY.md). PiSurround isn't affiliated with any of the brands it works with.
