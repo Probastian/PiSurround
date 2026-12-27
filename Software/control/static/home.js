@@ -5,7 +5,7 @@ function plan(){const box=h("div",{className:"room hm-plan"},h("div",{className:
 for(const k of[...CH,"me"]){const e=h("div",{className:k==="me"?"me":"spk","data-k":k},mark(k));dots[k]=e;box.append(e)}
 return{el:box,update(){const room=st.config.room;for(const k in dots){const[x,y]=k==="me"?room.listener:room.speakers[k],e=dots[k];e.style.left=x/room.width*100+"%";e.style.top=y/room.depth*100+"%"}box.style.setProperty("--w",room.width/room.depth)},
 levels(){glow(dots)}}}
-function glow(dots){const s=st.status,m=st.measure,on=st.online&&s.active&&!st.config.mute;for(const k of CH){const l=m&&m.channel===k?.8:on||st.test===k?Math.max(0,Math.min(1,((s.peaks||{})[k]-s.volume_db+42)/42)):0;dots[k].style.setProperty("--l",(l||0).toFixed(2))}}
+function glow(dots){const s=st.status,m=st.measure,on=st.online&&s.active&&!st.config.mute;for(const k of CH){const l=m&&m.channel===k?.8:(st.test?st.test===k:on)?Math.max(0,Math.min(1,((s.peaks||{})[k]-s.volume_db+42)/42)):0;dots[k].style.setProperty("--l",(l||0).toFixed(2))}}
 const live=plan();$("open").append(icon("settings"));live.el.setAttribute("role","img");live.el.dataset.a="home.plan";$("live").append(live.el);
 
 /* Volume: dragging is relative. An accidental tap never makes it loud. */

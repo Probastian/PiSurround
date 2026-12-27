@@ -34,7 +34,7 @@ def test_no_german_outside_the_translation_files():
     if not names: pytest.skip("not a git checkout")
     bad = []
     for n in names:
-        if n.startswith("CAD/") or n.endswith(("lang/de.json", "translations/de.json")) or not (REPO/n).is_file(): continue
+        if n.startswith("CAD/") or n.endswith(("lang/de.json", "translations/de.json", "tests_ui/flow.py")) or not (REPO/n).is_file(): continue
         try: text = (REPO/n).read_text()
         except UnicodeDecodeError: continue
         bad += [f"{n}:{i}: {l.strip()[:100]}" for i, l in enumerate(text.split("\n"), 1) if GERMAN.search(l) and not FINE.search(l)]

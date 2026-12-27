@@ -27,7 +27,7 @@ jobs:
           python3 -m venv --system-site-packages "$RUNNER_TEMP/v"
           "$RUNNER_TEMP/v/bin/pip" install -q playwright==1.63.0
           "$RUNNER_TEMP/v/bin/playwright" install --with-deps --only-shell chromium
-          PATH="$RUNNER_TEMP/v/bin:$PATH" python3 Software/tests_ui/check_ui.py "$RUNNER_TEMP/screens"
+          PATH="$RUNNER_TEMP/v/bin:$PATH" sh -c 'python3 Software/tests_ui/flow.py "$RUNNER_TEMP/screens/en" --lang en && python3 Software/tests_ui/flow.py "$RUNNER_TEMP/screens/de" --lang de'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:

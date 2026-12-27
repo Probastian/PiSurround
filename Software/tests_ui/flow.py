@@ -81,7 +81,7 @@ class Phone:
             d = json.loads(m)
             if "status" in d:
                 t = d["status"]; v = t.get("volume_db", -20)
-                t.update(online=True, active=True, out_open=True, source="spotify", peaks={"FL": v-7, "FC": v-15, "FR": v-9, "RL": v-22, "RR": v-20, "LFE": v-11}); d["track"] = {"title": "Midnight City", "artist": "M83", "album": ""}
+                t.update(online=True, active=True, out_open=True, source="spotify", peaks={"FL": v-7, "FC": v-15, "FR": v-9, "RL": v-22, "RR": v-20, "LFE": v-11}); d["track"] = {"title": "Northern Light", "artist": "Example Band", "album": ""}
             ws.send(json.dumps(d))
         srv = ws.connect_to_server(); srv.on_message(on); ws.on_message(lambda m: srv.send(m))
     def state(s): return json.load(urllib.request.urlopen(s.u + "/api/state", timeout=5))
