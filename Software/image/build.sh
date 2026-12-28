@@ -104,7 +104,7 @@ aarch64-linux-gnu-gcc --sysroot="$SYS" -mcpu=cortex-a53 -O3 -ffast-math -fno-fin
 aarch64-linux-gnu-gcc --sysroot="$SYS" -mcpu=cortex-a53 -O3 -ffast-math -fno-finite-math-only -std=gnu11 -s -o "$R/usr/local/bin/pisurround-analyze" "$S/engine/analyze.c" -lm
 install -m755 "$CACHE/librespot-$LIBRESPOT_TAG" "$R/usr/local/bin/librespot"
 install -m755 "$S"/tools/pisurround-{cardtest,ir,mixer,pair,spotify-event} "$R/usr/local/bin/"
-cp -r --no-preserve=mode "$I/root/." "$R/"; for f in net slot update; do install -D -m755 "$I/pisurround-$f" "$R/usr/local/lib/pisurround/$f"; done; install -m644 "$I/updatefile.py" "$R/usr/local/lib/pisurround/"; chmod 755 "$R"/usr/local/lib/pisurround/{data,ssh}
+cp -r --no-preserve=mode "$I/root/." "$R/"; for f in net slot update diagnose; do install -D -m755 "$I/pisurround-$f" "$R/usr/local/lib/pisurround/$f"; done; install -m644 "$I/updatefile.py" "$R/usr/local/lib/pisurround/"; chmod 755 "$R"/usr/local/lib/pisurround/{data,ssh}
 mkdir -p "$R"/opt/pisurround/control/{static,lang}; install -m644 "$S"/control/*.py "$R/opt/pisurround/control/"; install -m644 "$S"/control/static/* "$R/opt/pisurround/control/static/"; install -m644 "$S"/control/lang/*.json "$R/opt/pisurround/control/lang/"
 echo "$VERSION" > "$R/opt/pisurround/control/version.txt"; printf '{"version": "%s", "fingerprint": "%s", "repo": "%s"}\n' "$VERSION" "$FINGERPRINT" "$REPOSITORY" > "$R/etc/pisurround-release"
 # The keys this image trusts. Without one, updates can't be turned on
@@ -157,7 +157,7 @@ MASK="getty.target getty-static.service console-getty.service systemd-logind.ser
  systemd-rfkill.socket systemd-rfkill.service systemd-initctl.socket proc-sys-fs-binfmt_misc.automount dev-hugepages.mount dev-mqueue.mount sys-fs-fuse-connections.mount sys-kernel-config.mount sys-kernel-debug.mount sys-kernel-tracing.mount ldconfig.service
  alsa-restore.service alsa-state.service systemd-tmpfiles-clean.timer cryptsetup.target integritysetup.target veritysetup.target wpa_supplicant.service shairport-sync.service e2scrub_reap.service systemd-networkd-persistent-storage.service"
 for u in $MASK; do ln -sf /dev/null "$SD/$u"; done
-systemctl --root="$R" enable --quiet pisurround-{data,engine,control,net,airplay,spotify,ssh,update,trial}.service pisurround-{pair,poweroff,try}.path systemd-networkd.service avahi-daemon.service bluetooth.service systemd-timesyncd.service
+systemctl --root="$R" enable --quiet pisurround-{data,engine,control,net,airplay,spotify,ssh,update,trial,diagnose}.service pisurround-{pair,poweroff,try}.path systemd-networkd.service avahi-daemon.service bluetooth.service systemd-timesyncd.service
 # Bluetooth without the detour through bluetooth.target
 rm -f "${SD:?}"/bluetooth.target.wants/* "${SD:?}"/sysinit.target.wants/systemd-timesyncd.service "${SD:?}"/sockets.target.wants/systemd-networkd.socket "${SD:?}"/network-online.target.wants/*
 for u in bluetooth bluealsa bluealsa-aplay systemd-timesyncd; do ln -sf /usr/lib/systemd/system/$u.service "$SD/multi-user.target.wants/"; done
@@ -202,6 +202,12 @@ echo "root=PARTUUID=$ID-05 rootfstype=ext4 ro rootwait panic=10 quiet loglevel=3
 PYTHONDONTWRITEBYTECODE=1 python3 - "$I/pisurround-slot" "$P1/autoboot.txt" <<'P'
 import importlib.machinery as m, sys
 open(sys.argv[2], "wb").write(m.SourceFileLoader("slot", sys.argv[1]).load_module().selector(2))
+P
+# Reserved space for the diagnosis, which only ever overwrites it in place (docs/diagnosis.md)
+python3 - "$P1/report.txt" <<'P'
+import sys
+t = b"No report yet.\n\nPut an empty file debug.txt next to this one, start the Pi and wait two minutes.\nIf this text is still here afterwards, the Pi didn't start far enough: check the power supply and write the card again.\n"
+open(sys.argv[1], "wb").write(t.ljust(131072, b"\n"))
 P
 img=$W/PiSurround.img; used=$(du -sm --apparent-size "$R" | cut -f1); FS=$((used + used / 8 + 12)); [ $FS -le $RM ] || { echo "The system is too big for its slot: $FS MB"; exit 1; }
 vfat() { truncate -s "$1M" "$2"; mkfs.vfat -F 32 -s 1 -n "$3" "$2" >/dev/null; [ -z "${4:-}" ] || mcopy -i "$2" -s "$4"/* ::; fsck.vfat -n "$2" >/dev/null; }

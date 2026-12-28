@@ -4,6 +4,15 @@ PiSurround
 2. Join the Wi-Fi "PiSurround-...." (the name is on the display). Password: pisurround
 3. The setup wizard opens by itself, otherwise go to http://10.51.0.1 in a browser.
 
+No hotspot? Look at the green light on the Pi, one minute after switching on:
+  slow, even blinking   the hotspot is open
+  steady                connected to your network
+  2 flashes, pause      no Wi-Fi chip found
+  3 flashes, pause      Wi-Fi chip found, but no hotspot
+  4, 5 or 6 flashes     network helper, web interface or sound engine doesn't answer
+For details, put an empty file "debug.txt" here, start the Pi, wait two minutes, switch it off and open "report.txt".
+A screen on HDMI shows a short version. Please delete debug.txt afterwards.
+
 SSH: put a file "authorized_keys" with your public key here. Without it, SSH stays off.
 
 Updates without a display: put an empty file "updates.txt" here and restart. For one hour the device

@@ -114,7 +114,7 @@ class Radio:
         await self.stop(); self.events = []; shutil.rmtree(RUN / "wpa", ignore_errors=True)
         write(RUN / "wpa.conf", conf, 0o600); write(NETWORKD / "20-wlan.network", network)
         await self.sh("networkctl", "reload")
-        self.p = await asyncio.create_subprocess_exec("wpa_supplicant", "-i", self.dev, "-D", "nl80211", "-c", str(RUN / "wpa.conf"), "-qq", stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+        self.p = await asyncio.create_subprocess_exec("wpa_supplicant", "-i", self.dev, "-D", "nl80211", "-c", str(RUN / "wpa.conf"), "-qq", stdin=asyncio.subprocess.DEVNULL)      # errors go to the log, without keys
         path = RUN / "wpa" / self.dev
         for _ in range(100):
             if path.exists() or self.p.returncode is not None: break
@@ -190,6 +190,7 @@ class Net:
         ok = await self.r.start(wpa_conf("ap", self.cfg["country"], self.cfg["name"], derive(self.cfg["name"], self.cfg["hotspot"])), HOTSPOT.format(dev=self.r.dev, addr=ADDR))
         self.mode = "hotspot" if ok else "off"; self.again = self.clock() + AGAIN
         if ok: self.open_dns()
+        else: print("Hotspot: wpa_supplicant didn't start", flush=True)
         await self.publish()
     async def station(self, net, save=False):
         """Connects and waits for an address. Returns None or the reason for the failure."""

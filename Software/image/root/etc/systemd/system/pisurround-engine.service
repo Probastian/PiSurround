@@ -9,6 +9,9 @@ Before=shutdown.target
 Conflicts=shutdown.target
 StartLimitIntervalSec=0
 [Service]
+# Without a sound card, ALSA complains hundreds of times a second. That would push the messages from booting out of the small log
+LogRateLimitIntervalSec=30
+LogRateLimitBurst=60
 User=pisurround
 SupplementaryGroups=audio
 EnvironmentFile=/etc/default/pisurround

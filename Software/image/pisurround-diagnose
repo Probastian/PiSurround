@@ -1,0 +1,178 @@
+#!/usr/bin/python3 -Es
+"""Says what is wrong, even without display, network and hotspot. See docs/diagnosis.md.
+
+  always                        the green LED blinks a code, see CODES
+  file "debug.txt" on the card  also writes report.txt on the first partition and a short version to HDMI, for ten minutes after switching on
+
+Nothing here can be reached or switched on over the network. The report is made of fixed commands only, and everything in it goes through Cleaner."""
+import importlib.machinery, importlib.util, json, os, re, struct, subprocess, sys, time
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+_l = importlib.machinery.SourceFileLoader("slot", str(Path(__file__).with_name("slot") if Path(__file__).with_name("slot").exists() else Path(__file__).with_name("pisurround-slot")))
+slot = importlib.util.module_from_spec(importlib.util.spec_from_loader("slot", _l)); _l.exec_module(slot)
+
+DATA = Path("/data"); LED = Path("/sys/class/leds/ACT")
+SIZE = 131072                       # of report.txt. It is part of the image and only ever overwritten in place, so the card's file system can't break
+WHEN = (20, 45, 120, 300, 600)      # seconds after the start of this service
+START = 40                          # before that, problems are still normal
+# State -> (flashes, what it means). 0 = steady light, 1 = slow even blinking
+CODES = {
+    "ready": (0, "Connected to the network"),
+    "hotspot": (1, "Setup hotspot is open"),
+    "chip": (2, "No Wi-Fi chip found (driver, firmware or power supply)"),
+    "radio": (3, "Wi-Fi chip found, but neither hotspot nor connection works"),
+    "net": (4, "The network helper doesn't answer"),
+    "control": (5, "The control service (web interface) doesn't answer"),
+    "engine": (6, "The sound engine doesn't answer"),
+}
+
+def run(*a, timeout=15):
+    try: p = subprocess.run(a, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout, env={"PATH": "/usr/sbin:/usr/bin", "LC_ALL": "C.UTF-8", "SYSTEMD_COLORS": "0"})
+    except (OSError, subprocess.TimeoutExpired) as e: return f"({type(e).__name__})\n"
+    return p.stdout.decode("utf8", "replace")
+def read(p):
+    try: return Path(p).read_bytes().replace(b"\0", b" ").decode("utf8", "replace").strip()
+    except OSError: return ""
+
+# --- What is wrong? ---------------------------------------------------------
+def network():
+    try: return json.loads(slot.ask(slot.socket.AF_UNIX, "/run/pisurround-net/net.sock", b"").split(b"\n")[0])["state"]
+    except (OSError, ValueError, KeyError): return None
+def on_air(dev="wlan0"):
+    """The network helper only knows that wpa_supplicant runs. This asks the driver whether the hotspot is really there."""
+    return "type AP" in run("iw", "dev", dev, "info") and read(f"/sys/class/net/{dev}/carrier") == "1"
+def judge(net, air, others):
+    """The most basic problem counts. others: result of slot.healthy()."""
+    if net is None: return "net"
+    if others in ("control", "engine"): return others
+    if net.get("ip") or net.get("eth"): return "ready"
+    if not net.get("wifi"): return "chip"
+    return "hotspot" if net.get("mode") == "hotspot" and air else "radio"
+def state():
+    n = network(); return judge(n, bool(n and n.get("mode") == "hotspot" and on_air()), slot.healthy()), n
+
+# --- LED -------------------------------------------------------------------
+def pattern(flashes):
+    """[(on, seconds)] for one round of about four seconds."""
+    if flashes == 0: return [(1, 4)]
+    if flashes == 1: return [(1, 1), (0, 1)] * 2
+    return [(1, .25), (0, .3)] * flashes + [(0, 1.6)]
+def led(name, value):
+    try: (LED/name).write_text(value)
+    except OSError: pass
+def blink(what):
+    led("trigger", "none")
+    for on, s in pattern(CODES[what][0]): led("brightness", "1" if on else "0"); time.sleep(s)
+
+# --- Leaving out what is private ----------------------------------------------
+class Cleaner:
+    """Replaces what shouldn't leave the house. If the settings can't be read, it can't know the secrets: then `blind` is set and the logs stay out."""
+    def __init__(self, data=None):
+        data = Path(data or DATA); self.blind = False; found = set()
+        for f in ("net/net.json", "pisurround/config.json"):
+            try: self.collect(json.loads((data/f).read_text()), found)
+            except FileNotFoundError: pass
+            except (OSError, ValueError): self.blind = True
+        try: found.update(re.findall(r'NAME="(.*)"', (data/"net/name.env").read_text()))
+        except FileNotFoundError: pass
+        except (OSError, ValueError): self.blind = True
+        found -= {"", "pisurround", "PiSurround"}            # defaults everybody knows
+        found |= {s.encode().hex() for s in found}
+        self.words = [re.compile((r"(?<!\w)%s(?!\w)" if len(s) < 4 else "%s") % re.escape(s), re.I) for s in sorted(found, key=len, reverse=True)]
+    def collect(self, v, found, key=""):
+        if isinstance(v, dict): [self.collect(x, found, str(k)) for k, x in v.items()]
+        elif isinstance(v, list): [self.collect(x, found, key) for x in v]
+        elif isinstance(v, str) and re.search(r"ssid|psk|pass|secret|token|user|host|hotspot", key, re.I): found.add(v)
+    def __call__(self, t):
+        for w in self.words: t = w.sub("<private>", t)
+        t = re.sub(r"\b((?:[0-9a-f]{2}:){3})(?:[0-9a-f]{2}:){2}[0-9a-f]{2}\b", r"\1xx:xx:xx", t, flags=re.I)                 # the first half of a MAC is only the maker
+        t = re.sub(r"\b[0-9a-f]{32,}\b", "<key>", t, flags=re.I)
+        t = re.sub(r"(?<![\w:])(?:fe80|f[cd][0-9a-f]{2}|2[0-9a-f]{3}):[0-9a-f]*:[0-9a-f:]*", "<ipv6>", t, flags=re.I)
+        t = re.sub(r"[\w.+-]+@[\w-]+\.[\w.]+", "<mail>", t); t = re.sub(r"://[^/\s@]+@", "://<private>@", t)
+        return re.sub(r"[^\n\t\x20-\x7e\xa0-\uffff]", "?", t)     # no control characters for whoever shows it
+
+# --- The report ---------------------------------------------------------------
+def power():
+    v = [read(p) for p in Path("/sys/devices/platform").glob("soc*/*firmware/get_throttled")]
+    try: n = int(v[0], 16)
+    except (IndexError, ValueError): return "unknown"
+    return "too low right now" if n & 1 else "was too low since switching on" if n & 0x10000 else "ok"
+def summary(what, net, seconds):
+    n, text = CODES[what]; net = net or {}; rel = {}
+    try: rel = json.loads(read("/etc/pisurround-release"))
+    except ValueError: pass
+    return "\n".join((f"PiSurround {rel.get('version', '?')} on {read('/proc/device-tree/model') or '?'}", f"Result:   {text}",
+        f"LED:      {'steady' if n == 0 else 'slow blinking' if n == 1 else f'{n} flashes'}", f"Voltage:  {power()}",
+        f"Network:  mode {net.get('mode')}, Wi-Fi chip {'found' if net.get('wifi') else 'missing'}, Wi-Fi address {net.get('ip')}, cable address {net.get('eth')}, last error {(net.get('error') or {}).get('code')}",
+        f"Hotspot:  {net.get('hotspot_name') if what == 'hotspot' else 'not on air'}", f"Written:  {int(seconds)} s after the start of the diagnosis")) + "\n"
+UNITS = ("pisurround-net", "pisurround-data", "pisurround-control", "pisurround-engine", "pisurround-update", "pisurround-trial", "pisurround-ssh", "pisurround-diagnose", "systemd-networkd", "systemd-udevd")
+def sections(logs):
+    """Fixed commands only. Left out on purpose: names of networks nearby, and the logs of AirPlay, Spotify and Bluetooth (names, titles)."""
+    yield "Services that failed", run("systemctl", "--no-pager", "--plain", "--failed")
+    yield "PiSurround services", run("systemctl", "--no-pager", "--plain", "--all", "list-units", "pisurround-*")
+    yield "Wi-Fi", run("iw", "dev") + run("iw", "reg", "get") + "".join(f"rfkill {read(p/'name')}: soft {read(p/'soft')}, hard {read(p/'hard')}\n" for p in sorted(Path("/sys/class/rfkill").glob("*")))
+    yield "Network", run("networkctl", "--no-pager", "list")
+    yield "USB", "".join(f"{read(p.parent/'idVendor')}:{read(p)} {read(p.parent/'product')}\n" for p in sorted(Path("/sys/bus/usb/devices").glob("*/idProduct")))
+    yield "Sound cards", read("/proc/asound/cards") + "\n"
+    yield "Memory", "\n".join(read("/proc/meminfo").splitlines()[:3]) + "\n"
+    if not logs: yield "Logs", "Left out: the settings can't be read, so private data couldn't be recognised.\n"; return
+    k = run("journalctl", "-k", "-b", "--no-pager", "-o", "short-monotonic")
+    yield "Kernel: radio, card, power", "\n".join(l for l in k.splitlines() if re.search(r"brcm|cfg80211|wlan|mmc|firmware|voltage|rfkill|error|fail", l, re.I)) + "\n"
+    for u in UNITS: yield f"Log: {u}", run("journalctl", "-b", "--no-pager", "-o", "short-monotonic", "-n", "80", "-u", u)
+    yield "Kernel: warnings", run("journalctl", "-k", "-b", "-p", "4", "--no-pager", "-o", "short-monotonic", "-n", "150")
+def fit(text, size=SIZE):
+    """Exactly the size of the file. The rest is filled with line breaks, which every editor shows as empty."""
+    b = text.encode(); mark = b"\n(cut off here)\n"
+    if len(b) > size: b = b[:size - len(mark)].decode("utf8", "ignore").encode() + mark
+    return b.ljust(size, b"\n")
+def report(short, clean, parts=sections):
+    out = [short, "\nNetwork names, passwords, keys and device names are replaced. Still have a look before you publish this file.\n"]
+    for title, text in parts(not clean.blind):
+        text = clean(text)                  # before shortening, so that no secret is cut in half and missed
+        if len(text) > 9000: text = text[:2000] + "\n(...)\n" + text[-7000:]
+        out.append(f"\n===== {title} =====\n{text}")
+    return clean("".join(out))
+
+# --- The card -----------------------------------------------------------------
+def wanted(path):
+    with open(path, "rb") as f: return any(e.startswith((b"DEBUG   ", b"DEBUGT~")) for e, _, _ in slot.Fat(f).entries())
+def store(path, data):
+    """Overwrites the contents of report.txt and nothing else: not the folder, not the allocation table, never autoboot.txt."""
+    if len(data) != SIZE: raise ValueError("size")
+    with open(path, "r+b", buffering=0) as f:
+        fat = slot.Fat(f); q = next(((c, n) for e, c, n in fat.entries() if e == b"REPORT  TXT"), None)
+        if not q or q[1] != SIZE: raise OSError("report.txt is missing or was changed")
+        first = q[0]; count = -(-SIZE // (fat.spc * 512))
+        for i in range(count):
+            n = struct.unpack("<I", fat.at(fat.fat + (first + i) * 4, 4))[0] & 0x0fffffff
+            if n != first + i + 1 if i < count - 1 else n < 0x0ffffff8: raise OSError("report.txt isn't in one piece")
+        f.seek(fat.place(first)); view = memoryview(data)
+        while view: view = view[f.write(view):]
+        os.fsync(f.fileno())
+def screen(text):
+    try:
+        with open("/dev/tty1", "w") as f: f.write("\x1b[2J\x1b[H\n" + text)
+    except OSError: pass
+
+def main():
+    card = slot.disk() + "1"; begin = time.monotonic(); due = []; since = 0; what = None; looked = -99
+    try: due = list(WHEN) if wanted(card) else []
+    except OSError as e: print("First partition:", e)
+    if due: print("debug.txt found: writing report.txt", flush=True)
+    while True:
+        t = time.monotonic() - begin
+        if t - looked >= 10 or due and t >= due[0]:
+            now, net = state(); looked = t
+            if now != what: since = t; print("State:", CODES[now][1], flush=True)
+            what = now
+            if due and t >= due[0]:
+                while due and t >= due[0]: due.pop(0)
+                clean = Cleaner(); short = summary(now, net, t); screen(clean(short))
+                try: store(card, fit(report(short, clean)))
+                except OSError as e: print("Report not written:", e, flush=True)
+        if t < START and what not in ("ready", "hotspot"): time.sleep(1)               # still starting: the LED shows the card's activity
+        elif what == "ready" and t - since > 120: led("trigger", "mmc0"); time.sleep(5)      # all good: no light show in the living room
+        else: blink(what)
+
+if __name__ == "__main__": main()

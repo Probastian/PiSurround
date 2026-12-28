@@ -169,6 +169,7 @@ unless the seller explicitly says otherwise.
 
 ## Troubleshooting
 
+- **No hotspot, no web interface:** the green light on the Pi blinks a code, and a file `debug.txt` on the card gets you a report: [docs/diagnosis.md](docs/diagnosis.md).
 - **Only every second click counts:** `./install.sh --encoder-steps=2` (encoders with 30 detents). If every click then jumps two steps, install again without the option.
 - **Knob turns the wrong way:** swap A and B.
 - **Display is upside down:** set `PISURROUND_OLED_FLIP=1` in `/etc/default/pisurround`.
