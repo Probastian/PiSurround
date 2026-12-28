@@ -9,6 +9,7 @@ Wait one minute after switching on. Until then, the light flickers with the card
 | Green light | Meaning |
 |---|---|
 | never on, or a fixed pattern right from the start | the Pi doesn't start: check the power supply, or write the card again |
+| never on, and a light on the network socket blinks every five seconds | the Pi 3 finds no `start.elf` on the first partition and tries to start over the network |
 | slow, even blinking | the hotspot is open |
 | steady, back to normal after two minutes | connected by Wi-Fi or cable |
 | 2 flashes, pause | no Wi-Fi chip found: driver, firmware or power supply |

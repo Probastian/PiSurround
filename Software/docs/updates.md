@@ -19,7 +19,7 @@ Home Assistant shows an update entity. Its install button only appears once upda
 
 | Partition | Size | Content |
 |---|---|---|
-| 1 `PISURROUND` | 36 MB | `autoboot.txt` (which system starts), `bootcode.bin`, your `authorized_keys`, `report.txt` for the [diagnosis](diagnosis.md) |
+| 1 `PISURROUND` | 36 MB | `autoboot.txt` (which system starts), `bootcode.bin`, `start.elf` (the Pi 3 ignores the card without it), your `authorized_keys`, `report.txt` for the [diagnosis](diagnosis.md) |
 | 2, 3 | 48 MB each | boot files A and B |
 | 5, 7 | 640 MB each | system A and B, read-only |
 | 6 | 64 MB | settings |

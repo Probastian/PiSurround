@@ -197,7 +197,8 @@ SM=36; BM=48; DM=64; RM=640; ID=50530001
 say "Writing partitions"; B=$W/boot; P1=$W/select; mkdir -p "$B/overlays" "$P1"; D=$CACHE/fw/boot
 # start.elf and start4.elf aren't used, but the firmware only starts from partitions that have them
 cp "$D"/{start.elf,fixup.dat,start_cd.elf,fixup_cd.dat,start4.elf,fixup4.dat,start4cd.elf,fixup4cd.dat,LICENCE.broadcom,kernel8.img,bcm2710-rpi-3-b.dtb,bcm2710-rpi-3-b-plus.dtb,bcm2711-rpi-4-b.dtb} "$B/"; cp "$D"/overlays/{overlay_map.dtb,rotary-encoder.dtbo,gpio-key.dtbo,gpio-ir.dtbo} "$B/overlays/"
-cp "$I/config.txt" "$B/"; cp "$I/README.txt" "$D"/{bootcode.bin,LICENCE.broadcom} "$P1/"
+# The Pi 3 looks for start.elf on the first partition. Without it, bootcode.bin gives up on the card and tries USB and network instead of reading autoboot.txt
+cp "$I/config.txt" "$B/"; cp "$I/README.txt" "$D"/{bootcode.bin,start.elf,fixup.dat,LICENCE.broadcom} "$P1/"
 echo "root=PARTUUID=$ID-05 rootfstype=ext4 ro rootwait panic=10 quiet loglevel=3 systemd.show_status=false console=tty3 vt.global_cursor_default=0 logo.nologo net.ifnames=0 fsck.mode=skip" > "$B/cmdline.txt"
 PYTHONDONTWRITEBYTECODE=1 python3 - "$I/pisurround-slot" "$P1/autoboot.txt" <<'P'
 import importlib.machinery as m, sys

@@ -79,6 +79,8 @@ def test_a_report_in_pieces_is_left_alone(tmp_path):
     with pytest.raises(OSError): d.store(p, d.fit("x"))
     assert p.read_bytes() == before
 
+def test_first_partition_starts_on_a_pi_3():
+    line = next(l for l in (S/"image/build.sh").read_text().splitlines() if '"$P1/"' in l); assert all(f in line for f in ("bootcode.bin", "start.elf", "fixup.dat"))
 def test_part_of_the_image():
     b = (S/"image/build.sh").read_text(); assert "net slot update diagnose;" in b and "trial,diagnose}.service" in b and f"ljust({d.SIZE}," in b
     u = (S/"image/root/etc/systemd/system/pisurround-diagnose.service").read_text(); assert "CapabilityBoundingSet=CAP_DAC_OVERRIDE\n" in u and "NoNewPrivileges=yes" in u
