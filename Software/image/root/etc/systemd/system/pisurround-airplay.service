@@ -12,5 +12,7 @@ Restart=always
 RestartSec=5
 NoNewPrivileges=yes
 ProtectSystem=strict
+# shairport-sync creates its pipe for titles in /tmp and ends if it can't
+PrivateTmp=yes
 [Install]
 WantedBy=multi-user.target

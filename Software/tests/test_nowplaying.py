@@ -47,3 +47,7 @@ def test_bluetooth_via_real_dbus(tmp_path):
         assert c.now.current() == {"title": "New", "artist": "Who", "album": ""}; t.cancel(); await asyncio.gather(t, return_exceptions=True); bus.disconnect()
     try: asyncio.run(go())
     finally: d.terminate(); os.environ.pop("PISURROUND_BUS", None)
+
+def test_airplay_may_create_its_pipe():
+    """shairport-sync puts its pipe for titles into /tmp and ends if it can't. ProtectSystem=strict alone makes /tmp read-only."""
+    u = open(os.path.join(HERE, "../image/root/etc/systemd/system/pisurround-airplay.service")).read().splitlines(); assert "ProtectSystem=strict" in u and "PrivateTmp=yes" in u
