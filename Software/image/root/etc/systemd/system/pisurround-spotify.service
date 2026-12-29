@@ -27,7 +27,8 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/data/spotify
 TemporaryFileSystem=/data/spotify/cache:size=110M,mode=1777
-InaccessiblePaths=-/data/net -/data/pisurround -/data/ssh -/data/bluetooth -/data/update -/boot -/run/dbus -/run/pisurround -/run/pisurround-control -/run/pisurround-net -/run/pisurround-update -/run/pisurround-soloist
+# /run/pisurround-net stays visible: /etc/resolv.conf points there. Its socket and the Wi-Fi password are closed by their file permissions
+InaccessiblePaths=-/data/net -/data/pisurround -/data/ssh -/data/bluetooth -/data/update -/boot -/run/dbus -/run/pisurround -/run/pisurround-control -/run/pisurround-update -/run/pisurround-soloist
 ProtectHome=yes
 PrivateTmp=yes
 PrivateIPC=yes

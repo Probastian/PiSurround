@@ -10,8 +10,8 @@ Phone, Home Assistant, knobs, IR ────► control (Python) ────�
 ```
 
 **Status:** decoder, switching, clock matching, sound controls, web API and interface are tested on a PC with real Dolby and DTS streams.
-The image boots in the Pi 3 emulator up to setup mode. **Never run on real hardware:** sound card, installer, AirPlay, Bluetooth, Spotify,
-titles, display, knobs and IR. The Home Assistant integration ran against a real Home Assistant, but not yet with a Pi on the network.
+On a real Pi 3B with a CM6206 card, setup, web updates and sound over AirPlay work. **Not confirmed on real hardware yet:** TV input, rear speakers, Spotify,
+display, knobs and IR. The Home Assistant integration ran against a real Home Assistant, but not yet with a Pi on the network.
 
 ## Getting started
 

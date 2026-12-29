@@ -182,9 +182,15 @@ def test_player_reports(box, tmp_path):
 def unit(n): return (UNITS/f"{n}.service").read_text().splitlines()
 def test_the_player_gets_nothing_but_sound_network_and_its_own_folder():
     u = unit("pisurround-spotify"); own = [l.split("=", 1)[1] for l in u if l.startswith("ReadWritePaths=")]; hidden = " ".join(l for l in u if l.startswith("InaccessiblePaths="))
-    assert own == ["/data/spotify"] and all(f"-{p} " in hidden + " " for p in ("/data/net", "/data/pisurround", "/data/ssh", "/data/bluetooth", "/data/update", "/run/dbus", "/run/pisurround-control", "/run/pisurround-net", "/run/pisurround-update", "/run/pisurround-soloist"))
+    assert own == ["/data/spotify"] and all(f"-{p} " in hidden + " " for p in ("/data/net", "/data/pisurround", "/data/ssh", "/data/bluetooth", "/data/update", "/run/dbus", "/run/pisurround-control", "/run/pisurround-update", "/run/pisurround-soloist"))
     for l in ("User=pisurround-spotify", "NoNewPrivileges=yes", "CapabilityBoundingSet=", "ProtectSystem=strict", "ProtectHome=yes", "PrivateTmp=yes", "DevicePolicy=closed", "RestrictNamespaces=yes"): assert l in u
     assert [l for l in u if "/data/soloist" in l] == ["LoadCredential=key:/data/soloist/key"]
+def test_loader_and_player_can_look_up_names():
+    """/etc/resolv.conf is a link into /run/pisurround-net. With that folder hidden, Soloist found no server and nobody could log in."""
+    where = re.search(r"l (\S+) etc/resolv\.conf", (S/"image/build.sh").read_text())[1]
+    for n in ("pisurround-soloist", "pisurround-spotify"):
+        for p in " ".join(l.split("=", 1)[1] for l in unit(n) if l.startswith("InaccessiblePaths=")).split(): assert not where.startswith(p.lstrip("-") + "/"), (n, p)
+    net = (S/"image/pisurround-net").read_text(); assert 'write(RUN / "wpa.conf", conf, 0o600)' in net and "os.chmod(path, 0o660)" in net          # what else is in there is closed
 def test_loader_and_player_are_different_users():
     l = unit("pisurround-soloist"); assert "User=pisurround-soloist" in l and "ReadWritePaths=-/data/soloist" in l and "PrivateDevices=yes" in l and not [x for x in l if x.startswith("SupplementaryGroups")]
 def test_the_key_never_shows_up_in_a_command_line():

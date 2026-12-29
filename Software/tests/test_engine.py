@@ -1,5 +1,5 @@
 """Checks decoder, switching, clock matching and DSP with real Dolby/DTS streams made by ffmpeg."""
-import subprocess, os
+import json, socket, time, subprocess, os
 import numpy as np, pytest
 HERE = os.path.dirname(__file__); BIN = os.path.join(HERE, "..", "engine", "pisurround-offline")
 FREQ = {"FL": 400, "FR": 600, "FC": 900, "LFE": 60, "RL": 1300, "RR": 1700}
@@ -87,3 +87,19 @@ def test_latency(tmp_path, streams):
     subprocess.run(["ffmpeg","-y","-v","error","-f","f32le","-ar","48000","-ch_layout","5.1","-i",tmp_path/"c.f32","-c:a","ac3","-b:a","640k","-f","spdif",tmp_path/"c.raw"], check=True)
     x, _, _ = run(tmp_path, "full", np.fromfile(tmp_path/"c.raw", "<i2")); e = np.argmax(np.abs(x[:, 0]) > .2)
     ms = (e-k)/48; print("Dolby including block building", ms); assert ms < 45
+
+def test_tv_input_that_keeps_failing(tmp_path):
+    """Seen with a CM6206 on a real Pi: ten errors a second on the TV input. The reason is in the status, and the engine slows down instead of hammering the card."""
+    (tmp_path/"f.c").write_text('#define _GNU_SOURCE\n#include <dlfcn.h>\n#include <string.h>\n#include <errno.h>\n#include <unistd.h>\n#include <alsa/asoundlib.h>\nsnd_pcm_sframes_t snd_pcm_readi(snd_pcm_t *h, void *b, snd_pcm_uframes_t n) {\n static snd_pcm_sframes_t (*real)(snd_pcm_t *, void *, snd_pcm_uframes_t); if (!real) real = dlsym(RTLD_NEXT, "snd_pcm_readi");\n if (!strcmp(snd_pcm_name(h), "tin")) { usleep(5000); return -EPIPE; } return real(h, b, n); }\n')
+    subprocess.run(["gcc", "-shared", "-fPIC", "-o", tmp_path/"f.so", tmp_path/"f.c", "-ldl", "-lasound"], check=True); (tmp_path/"asound.conf").write_text("</usr/share/alsa/alsa.conf>\npcm.tin { type null }\n"); s = str(tmp_path/"e.sock")
+    p = subprocess.Popen([os.path.join(HERE, "../engine/pisurroundd"), "-i", "tin", "-a", "null", "-s", "null", "-b", "null", "-o", "null", "-S", s], stderr=subprocess.PIPE, text=True, env={**os.environ, "PISURROUND_DRY": "1", "ALSA_CONFIG_PATH": str(tmp_path/"asound.conf"), "LD_PRELOAD": str(tmp_path/"f.so")})
+    def status():
+        c = socket.socket(socket.AF_UNIX); c.settimeout(5); c.connect(s); c.sendall(b"status\n"); a = json.loads(c.makefile().readline()); c.close(); return a
+    try:
+        for _ in range(100):
+            if os.path.exists(s): break
+            time.sleep(.05)
+        time.sleep(1); a = status(); time.sleep(2); b = status()
+        assert a["tv_error"] and a["tv_xruns"] >= 20 and a["tv_lost"] == b["tv_lost"] == 0 and 1 <= b["tv_xruns"] - a["tv_xruns"] <= 6 and b["out_open"]
+    finally: p.terminate(); err = p.communicate(timeout=5)[1]
+    assert err.count("Input tin:") == 1

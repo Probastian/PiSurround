@@ -26,7 +26,7 @@
 #define NSRC 4
 static const char *SRC[NSRC] = {"tv", "airplay", "spotify", "bluetooth"};
 static const char *CHN[NCH] = {"FL","FR","FC","LFE","RL","RR"};
-typedef struct { int id; char dev[96]; asrc q; _Atomic int open; _Atomic unsigned long xruns; } source;
+typedef struct { int id; char dev[96]; asrc q; _Atomic int open; _Atomic unsigned long xruns, lost; _Atomic int err; } source;     // lost: errors that interrupted a signal; err: reason of the last one
 static source src[NSRC];
 static iec_dec *dec;
 static char out_dev[96] = "hw:CARD=Device,DEV=0", sock_path[108] = "/run/pisurround/engine.sock";
@@ -89,7 +89,7 @@ static void tv_frames(void *u, const float *f, int n, int multi) {
 }
 static void *cap_thread(void *arg) {
     source *s = arg; rt(60); int16_t buf[2 * 1024]; float f[NCH * 1024];
-    int per = s->id == 0 ? period : 256;
+    int per = s->id == 0 ? period : 256, bad = 0; long run = 0;
     while (!quit_) {
         snd_pcm_t *h = NULL; int e = setup(&h, s->dev, SND_PCM_STREAM_CAPTURE, 2, per, s->id == 0 ? 8 : 16);
         if (e < 0) { s->open = 0; retry_wait(); continue; }
@@ -97,11 +97,19 @@ static void *cap_thread(void *arg) {
         while (!quit_) {
             snd_pcm_sframes_t n = snd_pcm_readi(h, buf, per);
             if (n < 0) {
-                s->xruns++; if (s->id == 0) iec_discontinuity(dec);
+                s->xruns++;
+                if (s->id == 0) {
+                    in_format m = iec_format(dec); if (m == FMT_PCM || m == FMT_AC3 || m == FMT_DTS) s->lost++;
+                    if (s->err != (int)n) fprintf(stderr, "Input %s: %s after %ld frames\n", s->dev, snd_strerror(n), run);
+                    s->err = n; iec_discontinuity(dec);
+                    // Without a signal, some cards fail many times a second. Don't keep them and the USB bus busy with that
+                    bad = run < 48000 ? bad + 1 : 0; if (bad > 20) for (int i = 0; i < 5 && !quit_; i++) usleep(100000);
+                    run = 0;
+                }
                 if (snd_pcm_recover(h, n, 1) < 0) break;
                 continue;
             }
-            if (dry) usleep(n * 1000000L / 48000);
+            run += n; if (dry) usleep(n * 1000000L / 48000);
             if (s->id == 0) iec_feed(dec, buf, n);
             else {
                 memset(f, 0, sizeof(float) * NCH * n);
@@ -186,9 +194,9 @@ static int command(char *line, char *rep, size_t cap, int who) {
     if (!strcmp(k, "status")) {
         int cur = cur_src; asrc *q = &src[cur].q; int tgt = q->target;
         int l = snprintf(rep, cap, "{\"ok\":true,\"source\":\"%s\",\"active\":%s,\"auto\":%s,\"tv_format\":\"%s\",\"out_open\":%s,\"tv_open\":%s,\"buffer_ms\":%.1f,\"ratio_ppm\":%.0f,"
-            "\"out_xruns\":%lu,\"tv_xruns\":%lu,\"underruns\":%lu,\"bursts\":%lu,\"decode_errors\":%lu,\"limiter_db\":%.1f,\"night_db\":%.1f,\"volume_db\":%.1f,\"peaks\":{",
+            "\"out_xruns\":%lu,\"tv_xruns\":%lu,\"tv_lost\":%lu,\"tv_error\":\"%s\",\"underruns\":%lu,\"bursts\":%lu,\"decode_errors\":%lu,\"limiter_db\":%.1f,\"night_db\":%.1f,\"volume_db\":%.1f,\"peaks\":{",
             SRC[cur], src_active[cur] ? "true" : "false", want_src < 0 ? "true" : "false", format_name(iec_format(dec)), out_open ? "true":"false", src[0].open ? "true":"false",
-            (tgt + (double)period*nperiods + period)/48. + (cur == 0 ? lipsync : 0), (q->ratio-1)*1e6, out_xruns, src[0].xruns, q->underruns, iec_bursts(dec), iec_errors(dec),
+            (tgt + (double)period*nperiods + period)/48. + (cur == 0 ? lipsync : 0), (q->ratio-1)*1e6, out_xruns, src[0].xruns, src[0].lost, src[0].err ? snd_strerror(src[0].err) : "", q->underruns, iec_bursts(dec), iec_errors(dec),
             20*log10f(dsp.reduction > 1e-4f ? dsp.reduction : 1e-4f), dsp.comp_db, params.volume_db);
         for (int c = 0; c < NCH; c++) l += snprintf(rep+l, cap-l, "%s\"%s\":%.1f", c?",":"", CHN[c], 20*log10f(dsp.peak[c] > 1e-5f ? dsp.peak[c] : 1e-5f));
         l += snprintf(rep+l, cap-l, "},\"playing\":["); n = 0;
