@@ -43,7 +43,7 @@ def test_every_flipped_byte_of_the_signature_counts(made):
         b = bytearray(raw); b[i] ^= 1; assert not u.signed(data, f"-----BEGIN SSH SIGNATURE-----\n{base64.b64encode(b).decode()}\n-----END SSH SIGNATURE-----", made.keys), i
     for cut in range(0, len(raw), 7): assert not u.signed(data, f"-----BEGIN SSH SIGNATURE-----\n{base64.b64encode(raw[:cut]).decode()}\n-----END SSH SIGNATURE-----", made.keys)
 def test_second_key_for_a_change_of_keys(made):
-    made("1.7.0", "b1", key="evil"); made("1.7.0", "b2", key="backup"); d = made.d; both = u.pack_head((d/"m-b2/manifest.json").read_bytes(), (d/"m-evil/manifest.json.sig").read_bytes() + (d/"m-b2/manifest.json.sig").read_bytes())
+    made("1.7.0", "b1", key="evil"); made("1.7.0", "b2", key="backup"); d = made.d; both = u.pack_head((d/"m-b2/manifest.json").read_bytes(), (d/"m-b1/manifest.json.sig").read_bytes() + (d/"m-b2/manifest.json.sig").read_bytes())
     keys = u.read_keys((d/"good.pub").read_text() + (d/"backup.pub").read_text() + "ssh-rsa AAAA x\nssh-ed25519 broken\n"); assert len(keys) == 2 and u.read_head(both, keys); refused("signature", u.read_head, both, made.keys)
 @pytest.mark.parametrize("edit", [lambda m: m.update(version="1.7.0-dev"), lambda m: m.update(version="../1"), lambda m: m.update(format=2), lambda m: m["root"].update(size=1 << 40), lambda m: m["boot"]["chunks"].pop(), lambda m: m.pop("fingerprint"),
     lambda m: m.update(channel="beta"), lambda m: m.update(slot_at=-1), lambda m: m.update(slot_at=True), lambda m: m["root"].update(packed=0), lambda m: m.update(hardware="x")])

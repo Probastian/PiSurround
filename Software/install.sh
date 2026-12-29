@@ -99,7 +99,7 @@ if [ $BT = 1 ]; then
   if [ -n "$D" ]; then
     mkdir -p "/etc/systemd/system/$U.d" /etc/systemd/system/bluealsa-aplay.service.d
     printf '[Service]\nExecStart=\nExecStart=%s -p a2dp-sink\n' "$D" > "/etc/systemd/system/$U.d/pisurround.conf"
-    printf '[Service]\nExecStart=\nExecStart=%s -D pisurround_bluetooth\n' "$(command -v bluealsa-aplay)" > /etc/systemd/system/bluealsa-aplay.service.d/pisurround.conf
+    install -m644 image/root/etc/systemd/system/bluealsa-aplay.service.d/pisurround.conf /etc/systemd/system/bluealsa-aplay.service.d/
     systemctl daemon-reload; systemctl enable "$U" bluealsa-aplay; systemctl restart "$U" bluealsa-aplay || true
   fi
 fi

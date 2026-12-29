@@ -1,7 +1,45 @@
-#!/usr/bin/env bash
-# Open Bluetooth for pairing for two minutes, then close it again
-[ "$(id -u)" = 0 ] || exec sudo "$0"
-trap 'bluetoothctl discoverable off >/dev/null; bluetoothctl pairable off >/dev/null; kill $A 2>/dev/null' EXIT
-bluetoothctl power on >/dev/null; bluetoothctl pairable on >/dev/null; bluetoothctl discoverable on >/dev/null
-bt-agent -c NoInputNoOutput & A=$!
-echo "Now pick '$(hostname)' on your phone. Closes in 2 minutes."; sleep 120
+#!/usr/bin/python3 -Es
+"""Opens Bluetooth for pairing. Closes after two minutes, or as soon as a device is paired. Started from the menu on the device, or with: sudo pisurround-pair
+Takes no input. BlueZ also closes by itself after two minutes, should this program be killed."""
+import json, os, signal, subprocess, sys, time
+
+WINDOW = 120
+AGENT = ["bt-agent", "-c", "NoInputNoOutput"]
+SOURCE = "0000110a-0000-1000-8000-00805f9b34fb"          # sends music. Nothing else is let in for good, keyboards for example
+
+def bus(*a):
+    try: p = subprocess.run(["busctl", "--system", "--json=short", "--timeout=5", *a], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=10)
+    except (OSError, subprocess.TimeoutExpired): return None
+    return p.stdout if p.returncode == 0 else None
+def put(path, interface, name, kind, value): bus("set-property", "org.bluez", path, "org.bluez." + interface, name, kind, value)
+def look():
+    """-> adapters, {path: trusted} of the paired devices that can send music"""
+    try: o = json.loads(bus("call", "org.bluez", "/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects") or "")["data"][0]
+    except (ValueError, KeyError, IndexError): return [], {}
+    get = lambda d, k: d.get(k, {}).get("data"); dev = {p: x["org.bluez.Device1"] for p, x in o.items() if "org.bluez.Device1" in x}
+    return [p for p, x in o.items() if "org.bluez.Adapter1" in x], {p: bool(get(d, "Trusted")) for p, d in dev.items() if get(d, "Paired") and SOURCE in (get(d, "UUIDs") or [])}
+
+def main(clock=time.monotonic, sleep=time.sleep):
+    adapters, before = look()
+    if not adapters: print("No Bluetooth found"); return 1
+    agent = subprocess.Popen(AGENT, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+    try:
+        for a in adapters:
+            for name, kind, value in (("Powered", "b", "true"), ("PairableTimeout", "u", str(WINDOW)), ("DiscoverableTimeout", "u", str(WINDOW)), ("Pairable", "b", "true"), ("Discoverable", "b", "true")): put(a, "Adapter1", name, kind, value)
+        print(f"Now pick '{os.uname().nodename}' on your phone. Closes in 2 minutes.", flush=True); end = clock() + WINDOW
+        while clock() < end:
+            sleep(1); _, now = look()
+            if agent.poll() is not None: print("Nobody answers the requests of the phone: bt-agent has ended"); return 1
+            # Without this, BlueZ would refuse the device the next time, because then there is no agent to ask
+            for p, trusted in now.items():
+                if not trusted: put(p, "Device1", "Trusted", "b", "true")
+            if set(now) - set(before): print("Paired."); sleep(3); break          # the sound connection still needs the agent
+    finally:
+        for a in adapters: put(a, "Adapter1", "Discoverable", "b", "false"); put(a, "Adapter1", "Pairable", "b", "false")
+        agent.send_signal(signal.SIGINT)                  # it ignores SIGTERM
+        try: agent.wait(3)
+        except subprocess.TimeoutExpired: agent.kill(); agent.wait()
+
+if __name__ == "__main__":
+    if os.getuid() and "INVOCATION_ID" not in os.environ: os.execvp("sudo", ["sudo", os.path.abspath(__file__)])         # typed by a person
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit()); sys.exit(main())

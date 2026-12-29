@@ -1,0 +1,39 @@
+#!/usr/bin/python3 -Es
+"""Plays exactly one Bluetooth device into the loopback: the one whose address the control service has written to ROUTE. Runs instead of a plain
+bluealsa-aplay, which would play whoever comes first. There is only ever one player, and the old one is gone before the next one starts, so two
+devices can't be mixed. What the others send is thrown away by bluealsa. No root rights, see docs/bluetooth.md."""
+import os, re, signal, subprocess, sys, time
+
+ROUTE = "/run/pisurround-control/bluetooth"
+PLAYER = ["/usr/bin/bluealsa-aplay", "-S", "-D", "pisurround_bluetooth"]
+MAC = re.compile(rb"(?!00:00:00:00:00:00)(?:[0-9A-F]{2}:){5}[0-9A-F]{2}")          # only zeros would mean: play all of them
+
+def wanted(path=ROUTE):
+    """-> address, "" for nobody, None if there is no file: then the control service is just restarting, and the music goes on."""
+    try:
+        f = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        try: b = os.read(f, 64)
+        finally: os.close(f)
+    except FileNotFoundError: return None
+    except OSError: return ""
+    return b.decode() if MAC.fullmatch(b) else ""
+
+class Player:
+    def __init__(self, path=ROUTE, command=PLAYER, clock=time.monotonic): self.path, self.command, self.clock = path, command, clock; self.p = None; self.now = ""; self.again = 0
+    def stop(self):
+        if not self.p: return
+        self.p.terminate()
+        try: self.p.wait(3)
+        except subprocess.TimeoutExpired: self.p.kill(); self.p.wait()
+        self.p = None
+    def step(self):
+        w = wanted(self.path)
+        if w is not None and w != self.now: self.stop(); self.now = w; self.again = 0
+        if self.p and self.p.poll() is not None: self.p = None; self.again = self.clock() + 2            # bluealsa restarted, for example
+        if self.now and not self.p and self.clock() >= self.again: self.p = subprocess.Popen([*self.command, self.now], stdin=subprocess.DEVNULL)
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit()); x = Player()
+    try:
+        while True: x.step(); time.sleep(.2)
+    finally: x.stop()

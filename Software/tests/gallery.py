@@ -7,7 +7,7 @@ from test_front import Rig
 from PIL import Image, ImageDraw, ImageFont
 Z = 5; groups = []
 async def shots(tmp, lang):
-    r = Rig(tmp); m = r.m; c = r.c; c.net.state = {"mode": "station", "ssid": "Home", "hotspot_name": "PiSurround-7K3F", "hotspot": None}; await c.patch({"language": lang}); c.cfg["source"] = "auto"
+    r = Rig(tmp); m = r.m; c = r.c; c.net.state = {"mode": "station", "ssid": "Home", "hotspot_name": "PiSurround-7K3F", "hotspot": None}; await c.patch({"language": lang})
     def group(name): groups.append((name, []))
     def snap(n, move=()): groups[-1][1].append((n, o.render(m.scene(), move)))
     async def menu(*path):
@@ -20,14 +20,16 @@ async def shots(tmp, lang):
     group("Everyday"); await m.press(); snap("Knob pressed: source, volume")
     m.sleep(); await c.action("volume_up"); await c.patch({"volume": 38}); snap("Turning the volume"); await c.action("mute"); snap("Muted"); await c.action("mute")
     m.sleep(); await m.turn(1); await m.turn(1); snap("Picking a source"); m.pick_at = None; m.sleep()
+    await c.select.set_devices([{"id": "bt_aabbccdd0011", "name": "Somebody's phone with a long name", "active": False}]); await m.turn(-1); snap("A Bluetooth device"); m.pick_at = None; m.sleep(); await c.select.set_devices(None)
     c.status.update(source="spotify"); c.now.current = lambda: {"title": "Northern Light", "artist": "Example Band", "album": ""}; await m.press(); snap("Music: title and artist")
     c.now.current = lambda: {"title": "A rather long song title", "artist": "Example orchestra with choir", "album": ""}
     snap("A long title scrolls", o.frame(m.scene(), 2.6)); c.now.current = lambda: None; c.status.update(source="tv")
     group("Menu"); await menu(); n = len(m.stack[0]["items"])
     for i in range(n): m.stack[0]["i"] = i; snap(m.item().text)
     group("Adjust sound"); await each("menu.sound")
+    group("Sources"); await each("menu.sources"); await c.patch({"source": "tv"}); await menu("menu.sources"); snap("While a source is held")
     group("Setting values")
-    for p in (["menu.night"], ["menu.dialog"], ["menu.sound", "sound.bass"], ["menu.sound", "speaker.LFE"], ["menu.sound", "menu.lipsync"], ["menu.display", "display.brightness"], ["menu.display", "display.timeout"]): await menu(*p); await m.turn(1); snap(t(p[-1]))
+    for p in (["menu.night"], ["menu.dialog"], ["menu.sound", "sound.bass"], ["menu.sound", "speaker.LFE"], ["menu.sound", "menu.lipsync"], ["menu.sources", "sources.return"], ["menu.display", "display.brightness"], ["menu.display", "display.timeout"]): await menu(*p); await m.turn(1); snap(t(p[-1]))
     group("Lists and info")
     for p in ("menu.profile", "menu.upmix", "menu.display", "menu.language", "menu.network", "menu.info", "menu.poweroff", "menu.reset"): await each(p)
     group("Test speakers"); await menu("menu.test")

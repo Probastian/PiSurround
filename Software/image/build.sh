@@ -103,7 +103,7 @@ aarch64-linux-gnu-gcc --sysroot="$SYS" -mcpu=cortex-a53 -O3 -ffast-math -fno-fin
   -o "$R/usr/local/bin/pisurroundd" "$S"/engine/{main,iec61937,asrc,dsp}.c -L"$CACHE/av/lib" -lavcodec -lavutil -lasound -lm -lpthread
 aarch64-linux-gnu-gcc --sysroot="$SYS" -mcpu=cortex-a53 -O3 -ffast-math -fno-finite-math-only -std=gnu11 -s -o "$R/usr/local/bin/pisurround-analyze" "$S/engine/analyze.c" -lm
 install -m755 "$CACHE/librespot-$LIBRESPOT_TAG" "$R/usr/local/bin/librespot"
-install -m755 "$S"/tools/pisurround-{cardtest,ir,mixer,pair,spotify-event} "$R/usr/local/bin/"
+install -m755 "$S"/tools/pisurround-{bluetooth,cardtest,ir,mixer,pair,spotify-event} "$R/usr/local/bin/"
 cp -r --no-preserve=mode "$I/root/." "$R/"; for f in net slot update diagnose; do install -D -m755 "$I/pisurround-$f" "$R/usr/local/lib/pisurround/$f"; done; install -m644 "$I/updatefile.py" "$R/usr/local/lib/pisurround/"; chmod 755 "$R"/usr/local/lib/pisurround/{data,ssh}
 mkdir -p "$R"/opt/pisurround/control/{static,lang}; install -m644 "$S"/control/*.py "$R/opt/pisurround/control/"; install -m644 "$S"/control/static/* "$R/opt/pisurround/control/static/"; install -m644 "$S"/control/lang/*.json "$R/opt/pisurround/control/lang/"
 echo "$VERSION" > "$R/opt/pisurround/control/version.txt"; printf '{"version": "%s", "fingerprint": "%s", "repo": "%s"}\n' "$VERSION" "$FINGERPRINT" "$REPOSITORY" > "$R/etc/pisurround-release"
@@ -157,7 +157,7 @@ MASK="getty.target getty-static.service console-getty.service systemd-logind.ser
  systemd-rfkill.socket systemd-rfkill.service systemd-initctl.socket proc-sys-fs-binfmt_misc.automount dev-hugepages.mount dev-mqueue.mount sys-fs-fuse-connections.mount sys-kernel-config.mount sys-kernel-debug.mount sys-kernel-tracing.mount ldconfig.service
  alsa-restore.service alsa-state.service systemd-tmpfiles-clean.timer cryptsetup.target integritysetup.target veritysetup.target wpa_supplicant.service shairport-sync.service e2scrub_reap.service systemd-networkd-persistent-storage.service"
 for u in $MASK; do ln -sf /dev/null "$SD/$u"; done
-systemctl --root="$R" enable --quiet pisurround-{data,engine,control,net,airplay,spotify,ssh,update,trial,diagnose}.service pisurround-{pair,poweroff,try}.path systemd-networkd.service avahi-daemon.service bluetooth.service systemd-timesyncd.service
+systemctl --root="$R" enable --quiet pisurround-{data,engine,control,net,airplay,spotify,ssh,update,trial,diagnose}.service pisurround-{pair,poweroff,try,debug-off}.path systemd-networkd.service avahi-daemon.service bluetooth.service systemd-timesyncd.service
 # Bluetooth without the detour through bluetooth.target
 rm -f "${SD:?}"/bluetooth.target.wants/* "${SD:?}"/sysinit.target.wants/systemd-timesyncd.service "${SD:?}"/sockets.target.wants/systemd-networkd.socket "${SD:?}"/network-online.target.wants/*
 for u in bluetooth bluealsa bluealsa-aplay systemd-timesyncd; do ln -sf /usr/lib/systemd/system/$u.service "$SD/multi-user.target.wants/"; done

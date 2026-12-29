@@ -2,5 +2,17 @@
 Description=Open Bluetooth pairing from the device
 [Service]
 Type=oneshot
+User=pisurround
 ExecStartPre=/usr/bin/rm -f /run/pisurround-control/pair
 ExecStart=/usr/local/bin/pisurround-pair
+# Asked for twice: still only one window
+ExecStopPost=/usr/bin/rm -f /run/pisurround-control/pair
+TimeoutStopSec=15
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ReadWritePaths=/run/pisurround-control
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX

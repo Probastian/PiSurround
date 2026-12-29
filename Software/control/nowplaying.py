@@ -11,10 +11,11 @@ def clean(s, n=200):
     """The texts come from other people's devices: strip control characters, limit the length."""
     return re.sub(r"\s+", " ", "".join(c if c.isprintable() else " " for c in str(s or "")))[:n].strip()
 
-def bluetooth_track(reply):
-    """Reply of 'busctl -j call ... GetManagedObjects' -> track or None."""
+def bluetooth_track(reply, device=None):
+    """Reply of 'busctl -j call ... GetManagedObjects' -> track or None. device: path of the one that is heard, the others don't count."""
     best = None
-    for obj in json.loads(reply)["data"][0].values():
+    for path, obj in json.loads(reply)["data"][0].items():
+        if device and not path.startswith(device + "/"): continue
         p = obj.get("org.bluez.MediaPlayer1")
         if not p: continue
         t = {k: v.get("data") for k, v in (p.get("Track", {}).get("data") or {}).items()}
@@ -55,9 +56,7 @@ class NowPlaying(asyncio.DatagramProtocol):
         elif d.get("PLAYER_EVENT") in ("stopped", "session_disconnected"): self.put("spotify", None)
 
     async def ask_bluez(self):
-        p = await asyncio.create_subprocess_exec("busctl", *os.environ.get("PISURROUND_BUS", "--system").split(), "--json=short", "--timeout=2", "call", "org.bluez", "/",
-            "org.freedesktop.DBus.ObjectManager", "GetManagedObjects", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
-        out, _ = await p.communicate(); return bluetooth_track(out) if p.returncode == 0 else None
+        b = self.c.bt; out = await b.objects(1.5); return bluetooth_track(out, b.devices[b.routed]["path"] if b.routed in b.devices else None) if out else None
     async def run(self):
         try: self.tr, _ = await asyncio.get_running_loop().create_datagram_endpoint(lambda: self, local_addr=("127.0.0.1", PORT))
         except OSError as e: print("No titles from AirPlay and Spotify:", e)

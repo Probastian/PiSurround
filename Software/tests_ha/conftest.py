@@ -17,7 +17,7 @@ class Device:
     """Real engine (without a sound card) plus the real control service as separate processes."""
     def __init__(self, d, port): self.d, self.port, self.p = d, port, []
     def start(self):
-        env = {**os.environ, "PISURROUND_DRY": "1", "PISURROUND_CONFIG": str(self.d/"c.json"), "PISURROUND_SOCKET": str(self.d/"e.sock"), "PISURROUND_PORT": str(self.port), "PISURROUND_META_PORT": "0", "PISURROUND_UPDATE_SOCKET": str(self.d/"update.sock")}
+        env = {**os.environ, "PISURROUND_DRY": "1", "PISURROUND_CONFIG": str(self.d/"c.json"), "PISURROUND_SOCKET": str(self.d/"e.sock"), "PISURROUND_PORT": str(self.port), "PISURROUND_META_PORT": "0", "PISURROUND_BUSCTL": "/nonexistent", "PISURROUND_UPDATE_SOCKET": str(self.d/"update.sock")}
         self.p = [subprocess.Popen([ROOT/"engine/pisurroundd", "-i", "null", "-a", "null", "-s", "null", "-b", "null", "-o", "null", "-S", self.d/"e.sock"], env=env, stderr=subprocess.DEVNULL),
                   subprocess.Popen(["/usr/local/bin/python3", ROOT/"control/pisurround_control.py"], env=env, stdout=subprocess.DEVNULL), *self.more(env)]
         import urllib.request, json
@@ -44,7 +44,9 @@ def image(tmp_path):
     """Like the ready-made image: with an update service (without GitHub and without a card)."""
     import json, socket, urllib.request
     s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
-    d = Device(tmp_path, port); d.more = lambda env: [subprocess.Popen(["/usr/local/bin/python3", ROOT/"tests_ui/fake_update.py", tmp_path], env=env)]; d.start()
+    # Its clock starts at zero, like a device that was just switched on (as in tests_ui/serve.py). Otherwise the uptime of this computer would count, and after an hour the knob is needed
+    fresh = "import runpy, sys, time; t = time.monotonic; z = t(); time.monotonic = lambda: t() - z; sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')"
+    d = Device(tmp_path, port); d.more = lambda env: [subprocess.Popen(["/usr/local/bin/python3", "-c", fresh, ROOT/"tests_ui/fake_update.py", tmp_path], env=env)]; d.start()
     for _ in range(100):
         if json.load(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/state", timeout=1))["update"]["managed"]: break
         time.sleep(.1)

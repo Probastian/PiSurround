@@ -12,6 +12,7 @@ DE = A.lang == "de"; TX = json.loads((R/f"control/lang/{A.lang}.json").read_text
 
 # Where a finger taps. The first visible match counts. "t:key" finds a control by its text or label in the language file, anything else is CSS; "css >> last" takes the last match.
 TAP = {
+    "source": ["#src [data-k=tv]"],
     "gear": ["#open", "[href='#settings']", "t:ui.settings"],
     "next": ["t:wizard.next", "t:wizard.skip", "t:wizard.go", "#setup .view > .row:last-child .main", "#setup .main >> last"],
     "speaker": [".edit [data-k=RL]", ".edit .spk:nth-of-type(4)", ".edit .spk >> last"],
@@ -27,6 +28,9 @@ TAP = {
     "dialog_ok": ["dialog[open] .main", "dialog[open] button >> last"],
     "order_ok": ["t:measure.order_ok", "#setup .sw"],
     "measure": ["t:measure.start", "#setup .main"],
+    "bt_forget": ["#setup .bt-dev .ib.bad"],
+    "debug_reset": ["t:menu.reset"],
+    "bt_pair": ["t:bluetooth.pair", "#setup .main"],
     "go": ["#go", "t:measure.go", ".main"],
     "apply": ["t:measure.apply", "#setup .main"],
 }
@@ -35,17 +39,17 @@ SECTIONS = {"wizard": L("Erster Start", "First start"), "home": L("Startseite", 
 STEPS = {"language": L("Sprache", "Language"), "name": L("Name", "Name"), "wifi": L("WLAN", "Wi-Fi"), "card": L("Soundkarte", "Sound card"), "speakers": L("Boxen zuordnen", "Speakers"), "room": L("Raum", "Room"), "measure": L("Einmessen", "Measuring"),
          "levels": L("Lautstärke", "Levels"), "tv": L("Fernseher", "TV"), "remote": L("Fernbedienung", "Remote"), "done": L("Fertig", "Done")}
 # section -> rows of frames, from left to right
-BOARD = {"wizard": [["w-" + k for k in STEPS]], "home": [["home", "settings"]],
+BOARD = {"wizard": [["w-" + k for k in STEPS]], "home": [["home", "settings"], ["home-held", "home-devices", "home-pairing"]],
          "sound": [["room", "room-selected", "room-far", "speakers", "speakers-playing"], ["sound", "sources", "equalizer", "equalizer-point"]],
          "measure": [["calibration", "m-warning", "m-page", "m-playing", "m-result", "m-applied"]],
-         "device": [["network", "wifi-password", "wifi-switching", "wifi-wrong"], ["updates", "updates-on", "updates-offer", "updates-confirm", "updates-installing"], ["remote", "remote-learning", "display", "homeassistant", "device"]]}
-NAMES = {**{"w-" + k: v for k, v in STEPS.items()}, "home": L("Start", "Home"), "settings": L("Einstellungen", "Settings"), "room": L("Raum", "Room"), "room-selected": L("Box gewählt", "Speaker selected"), "room-far": L("Zu weit weg", "Too far"),
+         "device": [["network", "wifi-password", "wifi-switching", "wifi-wrong"], ["bluetooth", "bluetooth-forget", "bluetooth-open", "bluetooth-debug"], ["updates", "updates-on", "updates-offer", "updates-confirm", "updates-installing"], ["remote", "remote-learning", "display", "homeassistant", "device"], ["debug", "debug-reset"]]}
+NAMES = {**{"w-" + k: v for k, v in STEPS.items()}, "home": L("Start", "Home"), "settings": L("Einstellungen", "Settings"), "home-held": L("Quelle selbst gewählt", "Source picked by hand"), "home-devices": L("Mehrere Bluetooth-Geräte", "Several Bluetooth devices"), "home-pairing": L("Bluetooth gewählt, kein Gerät", "Bluetooth picked, no device"), "room": L("Raum", "Room"), "room-selected": L("Box gewählt", "Speaker selected"), "room-far": L("Zu weit weg", "Too far"),
          "speakers": L("Boxen", "Speakers"), "speakers-playing": L("Testton läuft", "Test tone"), "sound": L("Klang", "Sound"), "sources": L("Quellen", "Sources"), "equalizer": "Equalizer", "equalizer-point": L("Punkt gewählt", "Point selected"),
          "calibration": L("Beginn", "Start"), "m-warning": L("Hinweis", "Warning"), "m-page": L("Messseite", "Measuring page"), "m-playing": L("Messung läuft", "Playing"), "m-result": L("Ergebnis", "Result"), "m-applied": L("Übernommen", "Applied"),
-         "network": L("WLAN", "Wi-Fi"), "wifi-password": L("Passwort", "Password"), "wifi-switching": L("Verbindet", "Switching"), "wifi-wrong": L("Falsches Passwort", "Wrong password"), "updates": L("Updates aus", "Updates off"), "updates-on": L("Updates an", "Updates on"),
+         "network": L("WLAN", "Wi-Fi"), "wifi-password": L("Passwort", "Password"), "wifi-switching": L("Verbindet", "Switching"), "wifi-wrong": L("Falsches Passwort", "Wrong password"), "bluetooth": "Bluetooth", "bluetooth-forget": L("Vergessen", "Forget"), "bluetooth-open": L("Koppeln offen", "Pairing open"), "bluetooth-debug": L("Debugmodus", "Debug mode"), "updates": L("Updates aus", "Updates off"), "updates-on": L("Updates an", "Updates on"),
          "updates-offer": L("Neue Version", "New version"), "updates-confirm": L("Bestätigen", "Confirm"), "updates-installing": L("Wird installiert", "Installing"), "remote": L("Fernbedienung", "Remote"), "remote-learning": L("Taste lernen", "Learning"),
-         "display": "Display", "homeassistant": "Home Assistant", "device": L("Gerät", "Device")}
-PAGES = ["room", "speakers", "sound", "sources", "equalizer", "calibration", "network", "updates", "remote", "display", "homeassistant", "device"]
+         "display": "Display", "homeassistant": "Home Assistant", "device": L("Gerät", "Device"), "debug": L("Debugmodus", "Debug mode"), "debug-reset": L("Zurücksetzen", "Reset")}
+PAGES = ["room", "speakers", "sound", "sources", "equalizer", "calibration", "network", "bluetooth", "updates", "remote", "display", "homeassistant", "device"]
 SHOT, EDGE, WARN, ERR = {}, [], [], []            # SHOT: name -> picture, height, taps {to: [x, y, on the screen without scrolling]}, links {hash: point}
 
 JS_FIND = r"""([c,tx])=>{const d=document.querySelector('dialog[open]'),root=d||document,vis=e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&(!e.checkVisibility||e.checkVisibility({visibilityProperty:true}))};
@@ -67,7 +71,7 @@ def warn(t):
 
 class Phone:
     """One simulated phone and the service it talks to."""
-    def __init__(s, browser, port, playing=False): s.b, s.u, s.n, s.playing = browser, f"http://localhost:{port}", 0, playing
+    def __init__(s, browser, port, playing=False): s.b, s.u, s.n, s.playing = browser, f"http://localhost:{port}", 0, playing; s.devices = []; s.held = "tv"
     async def start(s, init=None):
         cx = await s.b.new_context(locale="de-DE" if DE else "en-GB", viewport={"width": W, "height": H}, device_scale_factor=2, has_touch=True, is_mobile=True, color_scheme="light", ignore_https_errors=True, reduced_motion="reduce")
         s.p = p = await cx.new_page(); p.set_default_timeout(5000)
@@ -82,6 +86,11 @@ class Phone:
             if "status" in d:
                 t = d["status"]; v = t.get("volume_db", -20)
                 t.update(online=True, active=True, out_open=True, source="spotify", peaks={"FL": v-7, "FC": v-15, "FR": v-9, "RL": v-22, "RR": v-20, "LFE": v-11}); d["track"] = {"title": "Northern Light", "artist": "Example Band", "album": ""}
+                if t.get("held"): t.update(source=s.held, active=False, return_in=240); d["track"] = None
+                elif "config" in d: d["config"]["source"] = "spotify"
+                if "config" in d:
+                    if t.get("held"): s.held = t["source"] = d["config"]["source"]
+                    d["sources"] = [{**x, "active": x["id"] == "spotify"} for x in d["sources"] if not s.devices or x["kind"] != "bluetooth"] + s.devices
             ws.send(json.dumps(d))
         srv = ws.connect_to_server(); srv.on_message(on); ws.on_message(lambda m: srv.send(m))
     def state(s): return json.load(urllib.request.urlopen(s.u + "/api/state", timeout=5))
@@ -136,7 +145,11 @@ async def main_flow(s):
     for i, k in enumerate(keys):
         s.post("/api/set", {"setup": {"done": False, "step": k}}); await s.open("wizard"); await s.shot("w-" + k, {"w-" + keys[i+1] if i + 1 < len(keys) else "home": "next"})
     s.post("/api/set", {"setup": {"done": True, "step": "done"}, "volume": 34, "sound": {"eq": {"FL": [{"f": 60, "g": 4, "q": 1, "t": 0}, {"f": 400, "g": -5, "q": 1, "t": 0}, {"f": 4000, "g": 3, "q": 1, "t": 0}]}}})
-    await s.open(""); await s.shot("home", {"settings": "gear"}); await s.open("settings"); await s.shot("settings")
+    await s.open(""); await s.shot("home", {"settings": "gear", "home-held": "source"}); await s.tap("source", "home")
+    if not await s.until(lambda m: m["status"]["held"], 1): warn("home: the tap didn't hold the source"); s.post("/api/set", {"source": "tv"})
+    await asyncio.sleep(.3); await s.shot("home-held"); s.post("/api/set", {"auto_source": True})
+    s.devices = [{"id": f"bt_aabbccdd00{i}", "kind": "bluetooth", "name": n, "active": False} for i, n in ((11, "Phone"), (22, "Phone"), (33, "A tablet with a rather long name"))]; await s.open(""); await s.shot("home-devices"); s.devices = []
+    await s.open("settings"); await s.shot("settings")
     # --- sound
     await s.open("room"); await s.shot("room", {"room-selected": "speaker"}); await s.tap("speaker", "room"); await s.shot("room-selected", {"room-far": "distance"})
     if await s.tap("distance", "room-selected"):
@@ -159,6 +172,11 @@ async def main_flow(s):
     await asyncio.sleep(.12); await s.shot("wifi-switching", quick=True)
     if not await s.until(lambda m: m["net"]["error"], 15): warn("wifi-wrong: no error from the network helper")
     await asyncio.sleep(.3); await s.shot("wifi-wrong", after="wifi-switching")
+    # three phones, two of them playing: only one is heard
+    if not await s.until(lambda m: m["bluetooth"] and len(m["bluetooth"]["devices"]) == 3, 6): warn("bluetooth: no simulated devices")
+    await s.until(lambda m: sum(x["kind"] == "bluetooth" for x in m["sources"]) > 1, 6); s.post("/api/set", {"source": next(x["id"] for x in s.state()["sources"] if x["kind"] == "bluetooth" and x["active"])})
+    if not await s.until(lambda m: any(d["state"] == "playing" for d in m["bluetooth"]["devices"]), 6): warn("bluetooth: nothing is heard")
+    await s.open("bluetooth"); await s.shot("bluetooth", {"bluetooth-forget": "bt_forget"}); await s.tap("bt_forget", "bluetooth"); await s.shot("bluetooth-forget"); s.post("/api/set", {"auto_source": True})
     s.post("/api/update", {"op": "enable", "on": False}); await s.open("updates"); await s.shot("updates", {"updates-on": "upd_on"}); await s.tap("upd_on", "updates")
     if not await s.until(lambda m: m["update"]["enabled"], 1): warn("updates: the tap didn't switch updates on"); s.post("/api/update", {"op": "enable", "on": True})
     await asyncio.sleep(.2); await s.shot("updates-on", {"updates-offer": "upd_check"}); await s.tap("upd_check", "updates-on")
@@ -171,10 +189,16 @@ async def main_flow(s):
     if not await s.until(lambda m: m["learn"], .6): warn("remote: the tap started no learning"); s.post("/api/learn", {"action": "volume_up"}); await asyncio.sleep(.3)
     await s.shot("remote-learning"); s.post("/api/learn", {"action": None})
     for k in ("display", "homeassistant", "device"): await s.open(k); await s.shot(k)
+    for d in s.state()["bluetooth"]["devices"]:
+        if d["state"] != "off": s.post("/api/bluetooth", {"op": "disconnect", "id": d["id"]})
+    if not await s.until(lambda m: any(x["id"] == "bluetooth" for x in m["sources"]), 5): warn("home-pairing: the devices are still there")
+    s.post("/api/set", {"source": "bluetooth"}); await s.open(""); await s.shot("home-pairing")
 
 async def measure_flow(s):
     """On a service of its own, because the measuring sound takes most of a minute. The demo invents the recording."""
-    p = s.p; s.post("/api/set", {"setup": {"done": True, "step": "done"}}); await s.open("calibration"); e = await s.find("measure", "calibration")
+    p = s.p; s.post("/api/set", {"setup": {"done": True, "step": "done"}}); await s.until(lambda m: m["bluetooth"], 6); await s.open("bluetooth"); await s.shot("bluetooth-debug", {"bluetooth-open": "bt_pair"}); await s.tap("bt_pair", "bluetooth-debug")
+    if not await s.until(lambda m: m["bluetooth"]["open"], 4): warn("bluetooth-open: pairing didn't open")
+    await asyncio.sleep(.2); await s.shot("bluetooth-open"); await s.open("debug"); await s.shot("debug", {"debug-reset": "debug_reset"}); await s.tap("debug_reset", "debug"); await s.shot("debug-reset"); await p.keyboard.press("Escape"); await s.open("calibration"); e = await s.find("measure", "calibration")
     if e and not await e.is_enabled(): await s.tap("order_ok", "calibration")
     await s.shot("calibration", {"m-warning": "measure"}); await s.tap("measure", "calibration"); await s.shot("m-warning", {"m-page": "dialog_ok"})
     if p.url.startswith("http:"): await s.tap("dialog_ok", "m-warning")
@@ -213,7 +237,7 @@ def compose():
     M = 70; _, y0 = place("wizard", M, 0); right = sum(row[b][0] == "device" and row[a][0] != "device" for a, b, _ in far); bus = y0 + 44; y1 = bus + LANE * (right + 2) + 20
     xh, yh = place("home", M, y1); xm = xh + GUT; x2, y2 = place("sound", xm, y1); x3, y2 = place("measure", xm, y2 + 30); mid = max(x2, x3); g2 = mid + 40; x4, y4 = place("device", g2 + LANE * right + 50, y1)
     dy = max(0, (max(y2, y4) - yh) / 2 - 300)                                       # home in front of the middle of what it leads to
-    for k in BOARD["home"][0]:
+    for k in [k for r in BOARD["home"] for k in r]:
         if k in pos: x, y, w, h = pos[k]; pos[k] = (x, y + dy, w, h)
     x, y, w, h = box["home"]; box["home"] = (x, y + dy, w, h); BW, BH = int(max(x4, box["wizard"][0] + box["wizard"][2]) + M), int(max(y2, y4, yh + dy) + M)
     def start(a, b):
@@ -265,7 +289,7 @@ async def main():
     for x in dict.fromkeys(ERR): print("ERROR:", x)
     print(f"{len(SHOT)} frames, {len(EDGE)} arrows, {len(WARN)} warnings, {len(set(ERR))} errors, {time.monotonic() - t0:.0f} s: {A.out/'flow.html'}, {A.out/'flow.png'} ({w * f:.0f}x{h * f:.0f})"); return 1 if ERR else 0
 
-ps = [subprocess.Popen([sys.executable, R/"tests_ui/serve.py", str(n)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for n in (A.port, A.port + 10)]
+ps = [subprocess.Popen([sys.executable, R/"tests_ui/serve.py", str(n), *(["debug"] if n != A.port else [])], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for n in (A.port, A.port + 10)]
 try: code = asyncio.run(main())
 finally: [q.terminate() for q in ps]; [q.wait() for q in ps]
 sys.exit(code)

@@ -12,7 +12,6 @@ from homeassistant.components.media_player import (
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import SOURCES
 from .coordinator import PiSurroundConfigEntry
 from .entity import PiSurroundEntity
 
@@ -26,7 +25,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: PiSurroundConfigEntry, a
 class PiSurroundPlayer(PiSurroundEntity, MediaPlayerEntity):
     _attr_name = None
     _attr_device_class = MediaPlayerDeviceClass.RECEIVER
-    _attr_source_list = list(SOURCES.values())
     _attr_volume_step = 0.02
     # No play/pause on purpose: that is up to the device sending the sound
     _attr_supported_features = (
@@ -55,8 +53,8 @@ class PiSurroundPlayer(PiSurroundEntity, MediaPlayerEntity):
 
     @property
     def app_name(self) -> str | None:
-        """With "Auto", this shows where a track comes from."""
-        return SOURCES.get(self.coordinator.data["status"].get("source")) if self._track else None
+        """Where a track comes from."""
+        return self.coordinator.sources.get(self.coordinator.data["status"].get("source")) if self._track else None
 
     @property
     def state(self) -> MediaPlayerState:
@@ -72,7 +70,11 @@ class PiSurroundPlayer(PiSurroundEntity, MediaPlayerEntity):
 
     @property
     def source(self) -> str | None:
-        return SOURCES.get(self._cfg["source"])
+        return self.coordinator.sources.get(self._cfg["source"])
+
+    @property
+    def source_list(self) -> list[str]:
+        return list(self.coordinator.sources.values())
 
     @property
     def sound_mode(self) -> str:
@@ -87,7 +89,7 @@ class PiSurroundPlayer(PiSurroundEntity, MediaPlayerEntity):
         """The title if the source reports one, otherwise the name of the source that is actually playing."""
         if self._track:
             return self._track["title"]
-        return SOURCES.get(self.coordinator.data["status"].get("source")) if self.state is MediaPlayerState.PLAYING else None
+        return self.coordinator.sources.get(self.coordinator.data["status"].get("source")) if self.state is MediaPlayerState.PLAYING else None
 
     async def async_set_volume_level(self, volume: float) -> None:
         await self.coordinator.send(volume=round(volume * 100))
@@ -102,7 +104,10 @@ class PiSurroundPlayer(PiSurroundEntity, MediaPlayerEntity):
         await self.coordinator.send(mute=mute)
 
     async def async_select_source(self, source: str) -> None:
-        await self.coordinator.send(source=next((k for k, v in SOURCES.items() if v == source), source))
+        if source.casefold() == "auto":  # was a source up to version 2, automations may still use it
+            await self.coordinator.send(auto_source=True)
+        else:
+            await self.coordinator.send(source=next((k for k, v in self.coordinator.sources.items() if v == source), source))
 
     async def async_select_sound_mode(self, sound_mode: str) -> None:
         await self.coordinator.send(profile=sound_mode)

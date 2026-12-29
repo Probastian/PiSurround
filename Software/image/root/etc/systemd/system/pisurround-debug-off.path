@@ -1,0 +1,6 @@
+[Unit]
+Description=Waits for: switch debug mode off
+[Path]
+PathExists=/run/pisurround-control/debug-off
+[Install]
+WantedBy=multi-user.target

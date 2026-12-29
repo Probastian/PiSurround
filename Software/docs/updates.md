@@ -11,7 +11,7 @@ This only concerns the ready-made image. With `install.sh` on Raspberry Pi OS th
 3. Without internet: load `pisurround-update.psu` from the release and choose it under "Install from a file". This needs the knob again.
 4. "Install automatically" is optional. It looks about once a day and installs between 3 and 5 at night, only if nothing has played for half an hour. After failures it waits longer each time. A version that failed to start twice is left alone.
 
-**Without a display:** put an empty file `updates.txt` on the first partition of the card and restart. For one hour, the device then accepts what otherwise needs the knob. Delete the file afterwards.
+**Without a display:** put an empty file `updates.txt` on the first partition of the card and restart. For one hour, the device then accepts what otherwise needs the knob. Delete the file afterwards. [Debug mode](diagnosis.md) does the same until it is switched off.
 
 Home Assistant shows an update entity. Its install button only appears once updates are allowed on the device.
 

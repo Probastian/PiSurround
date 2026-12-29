@@ -124,20 +124,21 @@ static void read_chmap(snd_pcm_t *h) {
     if (ok == NCH) memcpy(map, t, sizeof t);
     free(m);
 }
-// The source with the most recent signal wins; after a 3 s pause, back to the next active one
+// Automatic: of all sources that play, the one that started last. After a 3 s pause a source no longer counts; if none plays, stay
+static atomic_int restarted;       // bits of the inputs that something new started on without a pause: another phone took over
 static int choose(int cur) {
-    static float on[NSRC], off[NSRC]; static int act[NSRC]; float dt = period / 48000.f;
-    int pick = cur;
+    static float on[NSRC], off[NSRC]; static int act[NSRC]; static unsigned started[NSRC], count; float dt = period / 48000.f;
+    int pick = cur; unsigned last = 0; int again = atomic_exchange(&restarted, 0);
     for (int i = 0; i < NSRC; i++) {
         float l = atomic_load(&src[i].q.level) ; int sig = l > 0.0005f && src[i].q.running;
         if (sig) { on[i] += dt; off[i] = 0; } else { off[i] += dt; if (off[i] > .1f) on[i] = 0; }
-        if (!act[i] && on[i] > .2f) { act[i] = 1; pick = i; }
+        if (!act[i] && on[i] > .2f) { act[i] = 1; started[i] = ++count; }
         if (act[i] && off[i] > 3) act[i] = 0;
+        if (act[i] && again & 1 << i) started[i] = ++count;
         src_active[i] = act[i];
+        if (act[i] && started[i] > last) { last = started[i]; pick = i; }
     }
-    if (want_src >= 0) return want_src;
-    if (!act[pick]) for (int i = 0; i < NSRC; i++) if (act[i]) return i;
-    return pick;
+    return want_src >= 0 ? want_src : pick;
 }
 static void *play_thread(void *arg) {
     (void)arg; rt(70);
@@ -190,7 +191,9 @@ static int command(char *line, char *rep, size_t cap, int who) {
             (tgt + (double)period*nperiods + period)/48. + (cur == 0 ? lipsync : 0), (q->ratio-1)*1e6, out_xruns, src[0].xruns, q->underruns, iec_bursts(dec), iec_errors(dec),
             20*log10f(dsp.reduction > 1e-4f ? dsp.reduction : 1e-4f), dsp.comp_db, params.volume_db);
         for (int c = 0; c < NCH; c++) l += snprintf(rep+l, cap-l, "%s\"%s\":%.1f", c?",":"", CHN[c], 20*log10f(dsp.peak[c] > 1e-5f ? dsp.peak[c] : 1e-5f));
-        return l + snprintf(rep+l, cap-l, "},\"map\":[%d,%d,%d,%d,%d,%d]}\n", map[0],map[1],map[2],map[3],map[4],map[5]);
+        l += snprintf(rep+l, cap-l, "},\"playing\":["); n = 0;
+        for (int i = 0; i < NSRC; i++) if (src_active[i]) l += snprintf(rep+l, cap-l, "%s\"%s\"", n++ ? "," : "", SRC[i]);
+        return l + snprintf(rep+l, cap-l, "],\"map\":[%d,%d,%d,%d,%d,%d]}\n", map[0],map[1],map[2],map[3],map[4],map[5]);
     }
     if (!strcmp(k, "measure")) {   // belongs to the connection that starts it and ends with it
         int pos = dsp.mpos, wait = params.meas_id && params.meas_id != dsp.p.meas_id, run = wait || pos >= 0;
@@ -207,6 +210,11 @@ static int command(char *line, char *rep, size_t cap, int who) {
         if (!strcmp(a, "auto")) s = -1; else for (int i = 0; i < NSRC; i++) if (!strcmp(a, SRC[i])) s = i;
         if (s == -2) return snprintf(rep, cap, "{\"ok\":false,\"error\":\"source\"}\n");
         want_src = s; return snprintf(rep, cap, "{\"ok\":true}\n");
+    }
+    if (!strcmp(k, "started")) {
+        sscanf(line, "%*s %23s", a); int s = -1; for (int i = 0; i < NSRC; i++) if (!strcmp(a, SRC[i])) s = i;
+        if (s < 0) return snprintf(rep, cap, "{\"ok\":false,\"error\":\"source\"}\n");
+        atomic_fetch_or(&restarted, 1 << s); return snprintf(rep, cap, "{\"ok\":true}\n");
     }
     pthread_mutex_lock(&plock); dsp_params p = params; int ok = 1, c, b, n2;
     if (!strcmp(k, "volume") && sscanf(line, "%*s %f", &v) == 1 && in(v, -90, 0)) p.volume_db = v;

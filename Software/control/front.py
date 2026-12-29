@@ -5,16 +5,15 @@ Menu holds all the logic without hardware, render() paints an image, Front talks
 import asyncio, os, socket, time
 from pathlib import Path
 from i18n import CODES, Err, names, profile, t, use
+from sources import STEPS, labels
 
 W, H = 256, 64
-SRC = ("auto", "tv", "airplay", "spotify", "bluetooth")
 UPMIX = ("stereo", "matrix", "all")
 FMT = ("none", "checking", "pcm", "dolby_digital", "dts", "unsupported", "suspect")
 SPK = ("FL", "FC", "FR", "RR", "RL", "LFE")
 SETTLE = .8          # how long after the last turn the chosen source is applied
 REQUESTS = Path(os.environ.get("PISURROUND_REQUESTS", "/run/pisurround-control"))
 
-def source(k): return t("oled.auto") if k == "auto" else t("source." + k)
 def signed(v): return "0 dB" if not v else f"{v:+g} dB".replace("-", "\u2212")
 
 class Item:
@@ -26,7 +25,7 @@ class Item:
 class Menu:
     def __init__(self, ctl, clock=time.monotonic):
         self.c, self.clock = ctl, clock
-        self.view = "off"; self.until = 0; self.stack = []; self.pick = 0; self.pick_at = None; self.note = ("", ""); self.seen = None
+        self.view = "off"; self.until = 0; self.stack = []; self.pick = None; self.pick_at = None; self.note = ("", ""); self.seen = None
 
     # --- State -----------------------------------------------------------
     def cfg(self): return self.c.cfg["display"]
@@ -64,9 +63,9 @@ class Menu:
         v = self.view
         if v == "confirm": self.sleep(); await self.c.update.answer(False)
         elif v in ("off", "home", "volume", "note", "source", "hotspot"):       # turning right away = pick a source
-            k = list(SRC)
-            if v != "source": self.pick = k.index(self.c.cfg["source"])
-            self.pick = (self.pick + n) % len(k); self.pick_at = self.clock() + SETTLE; self.wake("source")
+            k = [s["id"] for s in self.c.sources()]
+            if v != "source" or self.pick not in k: self.pick = self.c.cfg["source"]
+            self.pick = k[(k.index(self.pick) + n) % len(k) if self.pick in k else 0]; self.pick_at = self.clock() + SETTLE; self.wake("source")
         elif v == "menu":
             m = self.stack[-1]; m["i"] = max(0, min(len(m["items"]) - 1, m["i"] + n)); self.wake("menu")
         elif v == "edit": self.wake("edit"); await self.item().turn(n)
@@ -96,7 +95,10 @@ class Menu:
     def item(self): m = self.stack[-1]; return m["items"][m["i"]]
     def enter(self, title, items, i=0): self.stack.append({"title": title, "items": items, "i": i}); self.wake("menu")
     async def take_source(self):
-        self.pick_at = None; await self.c.patch({"source": list(SRC)[self.pick]}); self.wake("home", 3)
+        self.pick_at = None
+        if any(s["id"] == self.pick for s in self.c.sources()): await self.c.patch({"source": self.pick})       # a Bluetooth device may be gone by now
+        if self.pick != "bluetooth" or not self.c.bt.invite(): self.wake("home", 3)
+    def source(self, id): return labels(self.c.sources(), lambda k: t("source." + k)).get(id, "")
 
     # --- What's in the menu ----------------------------------------------
     def root(self):
@@ -117,6 +119,11 @@ class Menu:
             return dict(value=lambda: unit(P()[key]), turn=f, bar=lambda: (P()[key] - lo) / (hi - lo))
         async def loud(): await c.patch({"sound": {"loudness": not P()["loudness"]}})
         async def lips(n): await c.patch({"lipsync": max(0, min(200, c.cfg["lipsync"] + 5 * n))})
+        async def auto(): await c.patch({"auto_source": not c.cfg["auto_source"]})
+        async def resume(): await c.patch({"auto_source": True}); self.stack.pop(); self.wake("menu")
+        async def wait(n):
+            now = c.cfg["auto_return"]; l = [x for x in STEPS if (x > now if n > 0 else x < now)]
+            if l: await c.patch({"auto_return": l[min(n, len(l)) - 1] if n > 0 else l[max(n, -len(l))]})
         async def bright(n): await c.patch({"display": {"brightness": max(1, min(10, self.cfg()["brightness"] + n))}})
         async def timeout(n): await c.patch({"display": {"timeout": max(3, min(60, self.cfg()["timeout"] + n))}})
         async def onchange(): await c.patch({"display": {"on_change": not self.cfg()["on_change"]}})
@@ -148,6 +155,10 @@ class Menu:
                 Item("speaker.FC", **level(["FC"])), Item("speaker.LFE", **level(["LFE"])), Item("menu.rear", **level(["RL", "RR"])),
                 Item("menu.lipsync", lambda: f"{c.cfg['lipsync']:g} ms", turn=lips, bar=lambda: c.cfg["lipsync"] / 200)]),
             Item("menu.upmix", lambda: t("upmix." + P()["upmix"]), open=choices(lambda: [(k, t("upmix." + k)) for k in UPMIX], lambda: P()["upmix"], lambda k: c.patch({"sound": {"upmix": k}}))),
+            Item("menu.sources", lambda: t("oled.auto") if c.cfg["auto_source"] else "", open=lambda: [
+                *([Item("sources.resume", do=resume)] if c.select.held else []),
+                Item("sources.auto", lambda: t("menu.on" if c.cfg["auto_source"] else "menu.off"), do=auto),
+                Item("sources.return", lambda: f"{c.cfg['auto_return']} min", turn=wait, bar=lambda: sum(x <= c.cfg["auto_return"] for x in STEPS) / len(STEPS))]),
             Item("menu.test", do=test),
             Item("menu.pair", do=pair),
             Item("menu.display", open=lambda: [
@@ -201,19 +212,19 @@ class Menu:
 
     # --- What is on screen? Plain data, so we only paint when something changed
     def scene(self):
-        c, s = self.c.cfg, self.c.status; v = self.view
+        c, s = self.c.cfg, self.c.select.status(); v = self.view
         if v == "off": return ("off",)
         if v == "volume": return ("volume", round(c["volume"]), c["mute"])
         if v in ("note", "confirm"): return ("note", *self.note)
         if v == "hotspot":
             h = (self.c.net.state or {}).get("hotspot")
             return ("hotspot", h["ssid"], h["password"], h["address"]) if h else ("note", t("note.hotspot_none"), "")
-        if v == "source": return ("source", source(SRC[self.pick]), self.pick, len(SRC))
+        if v == "source": k = [s["id"] for s in self.c.sources()]; return ("source", self.source(self.pick), k.index(self.pick) if self.pick in k else -1, len(k))
         if v == "test": i = self.stack[-1]["i"]; return ("test", t("speaker." + SPK[i]), SPK[i])
         if v == "home":
             if not self.c.online or not s.get("out_open"): return ("note", t("note.no_sound"), t("note.no_card"))
             src = s.get("source", "tv"); act = s.get("active", True)
-            head = source(src if act else c["source"]); prof = profile(c["profile"])
+            head = self.source(src if act else c["source"]); prof = profile(c["profile"])
             song = self.c.now.current()
             if song: return ("track", song["title"], song["artist"] or song["album"], f"{head}  ·  {prof}", t("oled.mute") if c["mute"] else str(round(c["volume"])))
             sub = (self.format() if src == "tv" else t("oled.stereo")) if act else t("oled.ready")

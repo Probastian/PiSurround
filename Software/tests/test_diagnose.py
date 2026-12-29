@@ -78,6 +78,22 @@ def test_a_report_in_pieces_is_left_alone(tmp_path):
     before = p.read_bytes()
     with pytest.raises(OSError): d.store(p, d.fit("x"))
     assert p.read_bytes() == before
+@needs_fat
+@pytest.mark.parametrize("name", ["debug.txt", "debug", "DEBUG.TXT", "debug.txt.txt"])
+def test_debug_mode_is_switched_off_on_the_card(tmp_path, name):
+    p = card(tmp_path, "A note with a long name.txt", name, "updates.txt"); before = p.read_bytes(); (tmp_path/"on").write_text(""); d.off(p, tmp_path/"on"); after = p.read_bytes()
+    assert not d.wanted(p) and not (tmp_path/"on").exists() and d.slot.allowed(p) and d.slot.default(p) == 2 and content(p, "zz.bin") == (tmp_path/"zz.bin").read_bytes() and content(p, "A note with a long name.txt") == b""
+    diff = [i for i in range(len(before)) if before[i] != after[i]] if before != after else []; assert 1 <= len(diff) <= 3 and all(after[i] == 0xe5 and i % 32 == 0 for i in diff)
+    subprocess.run(["fsck.vfat", "-n", p], check=True, stdout=subprocess.DEVNULL); d.off(p, tmp_path/"on"); assert p.read_bytes() == after
+@needs_fat
+def test_debug_mode_stays_visible_if_the_card_cannot_be_changed(tmp_path, monkeypatch):
+    p = card(tmp_path, "debug.txt"); (tmp_path/"on").write_text(""); monkeypatch.setattr(d, "wanted", lambda _: True)
+    with pytest.raises(OSError): d.off(p, tmp_path/"on")
+    assert (tmp_path/"on").exists()
+def test_only_off_can_be_asked_for():
+    with pytest.raises(SystemExit): d.main("on")
+    u = S/"image/root/etc/systemd/system"; t = (u/"pisurround-debug-off.service").read_text(); assert "ExecStart=/usr/local/lib/pisurround/diagnose off\n" in t and "CapabilityBoundingSet=CAP_DAC_OVERRIDE\n" in t
+    assert "PathExists=/run/pisurround-control/debug-off\n" in (u/"pisurround-debug-off.path").read_text() and "try,debug-off}.path" in (S/"image/build.sh").read_text()
 
 def test_first_partition_starts_on_a_pi_3():
     line = next(l for l in (S/"image/build.sh").read_text().splitlines() if '"$P1/"' in l); assert all(f in line for f in ("bootcode.bin", "start.elf", "fixup.dat"))

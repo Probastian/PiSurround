@@ -1,0 +1,21 @@
+[Unit]
+Description=Delete debug.txt from the card and end debug mode
+[Service]
+Type=oneshot
+ExecStartPre=/usr/bin/rm -f /run/pisurround-control/debug-off
+ExecStart=/usr/local/lib/pisurround/diagnose off
+# Root, but only to change the first partition and to remove the flag
+CapabilityBoundingSet=CAP_DAC_OVERRIDE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=-/run/pisurround-debug -/run/pisurround-control
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectKernelModules=yes
+RestrictAddressFamilies=AF_UNIX
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+DevicePolicy=closed
+DeviceAllow=block-mmc rw
+DeviceAllow=block-sd rw

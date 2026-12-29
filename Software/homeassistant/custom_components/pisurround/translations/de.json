@@ -116,6 +116,11 @@
         "name": "Soundkarte"
       }
     },
+    "switch": {
+      "auto_source": {
+        "name": "Quelle automatisch"
+      }
+    },
     "update": {
       "update": {
         "name": "Aktualisierung"

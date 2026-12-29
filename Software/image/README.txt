@@ -11,7 +11,9 @@ No hotspot? Look at the green light on the Pi, one minute after switching on:
   3 flashes, pause      Wi-Fi chip found, but no hotspot
   4, 5 or 6 flashes     network helper, web interface or sound engine doesn't answer
 For details, put an empty file "debug.txt" here, start the Pi, wait two minutes, switch it off and open "report.txt".
-A screen on HDMI shows a short version. Please delete debug.txt afterwards.
+A screen on HDMI shows a short version. While debug mode is on, anybody in your network can do in the web
+interface what otherwise needs the device: pair Bluetooth, allow updates, erase all settings. Please switch it off
+afterwards under Settings > Debug mode. That deletes debug.txt.
 
 SSH: put a file "authorized_keys" with your public key here. Without it, SSH stays off.
 

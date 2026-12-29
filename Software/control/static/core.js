@@ -6,9 +6,11 @@ let L={},EN={},LC="",chosen=null;
 const tr=(k,p)=>(L[k]??EN[k]??k).replace(/\{(\w+)\}/g,(m,x)=>p&&x in p?p[x]:m);
 // like tr, but the placeholders may be elements
 const rich=(k,p)=>(L[k]??EN[k]??k).split(/(\{\w+\})/).map(x=>{const m=/^\{(\w+)\}$/.exec(x);return m&&m[1]in p?p[m[1]]:x});
-const N=k=>tr("speaker."+k),SRC=["auto","tv","airplay","spotify","bluetooth"],S=k=>tr("source."+k),opts=(l,f)=>Object.fromEntries(l.map(k=>[k,f(k)]));
+const N=k=>tr("speaker."+k),KINDS=["tv","airplay","spotify","bluetooth"],S=k=>tr("source."+k),opts=(l,f)=>Object.fromEntries(l.map(k=>[k,f(k)]));
 const BUILTIN=["movie","gaming","music","party","night"],PN=k=>BUILTIN.includes(k)?tr("profile."+k):k,profiles=()=>opts(Object.keys(st.config.profiles),PN);
 const PI=k=>BUILTIN.includes(k)?k:"star";
+/* Sources: st.sources is the list of the device, Bluetooth devices come and go. SK id=>kind (icon), SN id=>what it is called */
+const SK=k=>k.startsWith("bt_")?"bluetooth":k,SN=k=>{const s=st.sources.find(s=>s.id===k);if(!s||!s.name)return S(SK(k));const same=st.sources.filter(x=>x.name===s.name).length>1;return same?`${s.name} (${k.slice(-4)})`:s.name};
 const F=k=>k&&(EN["format."+k]?tr("format."+k):undefined);
 let st=null,busy={},view=null;
 const num=(n,d=1)=>Number(n).toLocaleString(LC||"en",{maximumFractionDigits:d}),sg=(n,d=1)=>(n>0?"+":n<0?"−":"")+num(Math.abs(n),d),pct=n=>tr("ui.percent",{n});
@@ -35,8 +37,8 @@ function slider(l,min,max,step,get,put,fmt,ic){const o=h("output"),i=h("input",{
 /* A switch */
 function check(l,get,put,ic){const c=h("input",{type:"checkbox",role:"switch"});c.onchange=()=>put(c.checked);return{el:h("label",{className:"sw"},ic&&icon(ic),h("span",{textContent:l}),c,h("i")),update(){c.checked=get()}}}
 const snd=(l,k,a,b,s,f,ic)=>slider(l,a,b,s,()=>P()[k],v=>set({sound:{[k]:v}}),f,ic),dB=v=>sg(v,0)+" dB";
-/* A choice. opts {key:label}, ic key=>icon name. With icons, only the chosen one also shows its word (class "words" on the box: all of them do). */
-function pick(box,opts,cur,f,ic,lit){const sig=JSON.stringify(opts);if(box.dataset.s!==sig){box.dataset.s=sig;box.replaceChildren(...Object.entries(opts).map(([k,v])=>h("button",{type:"button",onclick:()=>f(k),"data-k":k,title:v,"aria-label":v},ic&&icon(ic(k)),h("span",{textContent:v}))))}for(const b of box.children){b.setAttribute("aria-pressed",b.dataset.k===cur);b.classList.toggle("live",b.dataset.k===lit)}}
+/* A choice. opts {key:label}, ic key=>icon name. With icons, only the chosen one also shows its word (class "words" on the box: all of them do). lit: keys that are active right now */
+function pick(box,opts,cur,f,ic,lit=[]){const sig=JSON.stringify(opts);if(box.dataset.s!==sig){box.dataset.s=sig;box.replaceChildren(...Object.entries(opts).map(([k,v])=>h("button",{type:"button",onclick:()=>f(k),"data-k":k,title:v,"aria-label":v},ic&&icon(ic(k)),h("span",{textContent:v}))))}for(const b of box.children){b.setAttribute("aria-pressed",b.dataset.k===cur);b.classList.toggle("live",lit.includes(b.dataset.k))}}
 /* How a speaker or the seat looks in the room plan */
 const mark=k=>h("b",{},k==="me"?icon("sofa"):box(k,28));
 const V={};

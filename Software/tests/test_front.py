@@ -27,9 +27,9 @@ def test_dark_by_default_and_after_use(tmp_path):
     go(f, tmp_path)
 def test_turning_picks_source_after_settling(tmp_path):
     async def f(r):
-        await r.m.turn(1); await r.m.turn(1); assert r.c.cfg["source"] == "auto" and r.m.scene()[1] == "AirPlay"
-        await r.wait(.5); assert r.c.cfg["source"] == "auto"; await r.wait(.4); assert r.c.cfg["source"] == "airplay" and r.m.view == "home"
-        await r.m.turn(-1); await r.m.press(); assert r.c.cfg["source"] == "tv"
+        await r.m.turn(1); await r.m.turn(1); assert r.c.cfg["source"] == "tv" and r.m.scene()[1] == "Spotify"
+        await r.wait(.5); assert r.c.cfg["source"] == "tv"; await r.wait(.4); assert r.c.cfg["source"] == "spotify" and r.m.view == "home"
+        await r.m.turn(-1); await r.m.press(); assert r.c.cfg["source"] == "airplay"
     go(f, tmp_path)
 def test_menu_changes_settings(tmp_path):
     async def f(r):
@@ -75,7 +75,7 @@ def test_every_screen_renders_inside_frame(tmp_path, oled, lang):
         for i in range(n):
             r.m.stack = r.m.stack[:1]; r.m.stack[0]["i"] = i; r.m.wake("menu"); snap(f"menu{i}"); it = r.m.item()
             if it.open or it.turn: await r.m.press(); snap(f"sub{i}")
-            if it.id == "menu.sound":
+            if it.id in ("menu.sound", "menu.sources"):
                 for j in range(len(r.m.stack[-1]["items"])): r.m.stack[-1]["i"] = j; r.m.wake("menu"); snap(f"sound{j}")
         out = os.environ.get("SHOTS")
         if out:

@@ -91,22 +91,26 @@ in the TV come on top. If nothing crackles, you can go faster with `-p 64`. If i
 ## Using it
 
 - **Right knob:** turn = volume, press = mute, long press = next profile
-- **Left knob:** turn = pick a source, applied after just under a second. Press once = status, press again = menu.
+- **Left knob:** turn = pick a source (it is then held, see below), applied after just under a second. Press once = status, press again = menu.
   Long press = one level back
 - **Title and artist** from AirPlay, Spotify and Bluetooth appear on the display, in the web interface and in Home Assistant.
   Long titles scroll. Characters without a matching font, such as Japanese, show up as boxes
 - **Display:** completely off until you use a knob, off again after 8 seconds. With "On new song" it also lights up for 6 seconds with every new song
-- **Menu:** sound profile, night mode, voices, bass, treble, loudness, levels, TV delay, stereo spread, test tones,
+- **Menu:** sound profile, night mode, voices, bass, treble, loudness, levels, TV delay, stereo spread, automatic source, test tones,
   Bluetooth pairing, display, language, network, info, shut down
 - **Remote control:** teach it any infrared remote in the web interface
-- **Pair Bluetooth:** in the menu on the device or with `sudo pisurround-pair`, open for two minutes
-- **Automatic source:** whatever started last plays. After a 3 s pause it goes back.
+- **Pair Bluetooth:** in the menu on the device or with `sudo pisurround-pair`, open for two minutes or until a phone is paired. Never over the network.
+  Several phones can be connected, one is heard: [docs/bluetooth.md](docs/bluetooth.md)
+- **Automatic source:** whatever started last plays. After a 3 s pause it goes back to what else is playing, or stays if nothing is.
+- **Picking a source yourself** holds it, even if something else starts. Once it has been silent for 10 minutes without a break, automatic takes over again.
+  At once: tap the round button next to the sources, or "Back to automatic" in the menu. The minutes (1 to 120) and the switch for automatic are under "Sources".
+  With automatic off, only you switch. A restart forgets a held source, but not the switch
 - **AirPlay:** the packaged version speaks AirPlay 1, so no multiroom. AirPlay 2 has to be compiled by hand.
 
 ## Web interface
 
 `http://<name>.local:8080`, made for the phone. The home page has source, sound profile and, fixed at the bottom, the volume.
-Everything else is under "Settings": room, measuring, speakers, sound profiles, sources, equalizer, remote control, display, Home Assistant, device and network.
+Everything else is under "Settings": room, measuring, speakers, sound profiles, sources, equalizer, remote control, display, Home Assistant, device, network and Bluetooth.
 
 **No password:** anyone on your Wi-Fi can use and change the device, also through the API. The check for other websites only protects
 the browser. Never forward its port on the router, and keep guests on the guest Wi-Fi.
@@ -122,7 +126,7 @@ the browser. Never forward its port on the router, and keep guests on the guest 
 | Equalizer | 8 bands per speaker, also "everything below" and "everything above", compare without changes |
 | Subwoofer | crossover, effects level, subsonic filter, polarity |
 | Room | distances and levels from the sketch, or [measured with the phone](docs/calibration.md) |
-| Sources | level per source, delay TV sound by up to 200 ms |
+| Sources | automatic switching, level per source, delay TV sound by up to 200 ms |
 
 Apart from the TV delay you set yourself, none of it adds latency.
 
@@ -141,6 +145,7 @@ HACS only works once the contents of `homeassistant/` are in a GitHub repository
 |---|---|
 | Media player | volume, mute, source, sound profile (as "sound mode"), state, title, artist and album |
 | Selects | spread stereo across the speakers, night mode |
+| Switch | automatic source. Turning it on also releases a source picked by hand |
 | Numbers | levels of center, subwoofer and rear speakers, voices, bass, treble |
 | Sensors | audio format from the TV, sound card problem |
 
@@ -150,6 +155,11 @@ Requires Home Assistant 2026.2. Only 2026.10.4 is tested. The built-in profiles 
 **Prefer MQTT?** Settings, Home Assistant, "Use MQTT instead". Pick only one of the two ways, or the device shows up twice.
 
 HTTP works too: `curl -H 'Content-Type: application/json' -d '{"volume":30}' http://<name>.local:8080/api/set`
+
+**Sources:** `/api/state` lists everything that can be selected as `sources` (`id`, `kind`, `name`, `active`). Select one with `{"source":"tv"}`, switch automatic
+with `{"auto_source":true}` and set the minutes with `{"auto_return":10}`. `status.held` and `status.return_in` (seconds) tell whether a source is held.
+Up to version 2, "Auto" was a source of its own. It still works as a command, but it is never reported any more: conditions in automations have to look at the switch instead.
+In MQTT, the select "Source" has no option `auto` any more, use the switch.
 
 ## Protection against loud noise
 

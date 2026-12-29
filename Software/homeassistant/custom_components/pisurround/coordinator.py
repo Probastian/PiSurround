@@ -12,7 +12,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import PiSurroundClient, PiSurroundError, PiSurroundRejected
-from .const import DOMAIN, LOGGER
+from .const import DOMAIN, LOGGER, SOURCES
 
 type PiSurroundConfigEntry = ConfigEntry[PiSurroundCoordinator]
 
@@ -73,6 +73,21 @@ class PiSurroundCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="rejected", translation_placeholders={"error": str(err)}) from err
         except PiSurroundError as err:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="unreachable", translation_placeholders={"error": str(err)}) from err
+
+    @property
+    def sources(self) -> dict[str, str]:
+        """Id on the device -> display. The list belongs to the device, connected Bluetooth devices are on it with their own names."""
+        listed = self.data.get("sources") or [{"id": k, "kind": k, "name": None} for k in SOURCES]
+        names = {s["id"]: s["name"] or SOURCES.get(s["kind"], s["kind"]) for s in listed}
+        taken = [n.casefold() for n in ("Auto", *SOURCES.values(), *(names[s["id"]] for s in listed if s["name"] is not None))]
+        result = {s["id"]: names[s["id"]] for s in listed if s["name"] is None}
+        for key, name in names.items():
+            if key in result:
+                continue
+            # Names come from other people's phones: two may be the same, or look like a built-in source
+            tries = ([name] if taken.count(name.casefold()) == 1 else []) + [f"{name} ({key[-4:]})", f"{name} ({key[3:]})", key]
+            result[key] = next(t for t in tries if t not in result.values())
+        return {s["id"]: result[s["id"]] for s in listed}
 
     @property
     def profile(self) -> dict[str, Any]:

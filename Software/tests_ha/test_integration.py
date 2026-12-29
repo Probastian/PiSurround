@@ -29,7 +29,7 @@ async def raw(device):
 
 async def test_player_controls_real_device(hass, device):
     e = await add(hass, device); s = hass.states.get(P); assert s and s.state == "idle", s
-    assert s.attributes["source_list"] == ["Auto", "TV", "AirPlay", "Spotify", "Bluetooth"] and "night" in s.attributes["sound_mode_list"]
+    assert s.attributes["source_list"] == ["TV", "AirPlay", "Spotify", "Bluetooth"] and "night" in s.attributes["sound_mode_list"]
     call = lambda svc, **d: hass.services.async_call("media_player", svc, {"entity_id": P, **d}, blocking=True)
     await call("volume_set", volume_level=.31); await until(hass, lambda: hass.states.get(P).attributes["volume_level"] == .31)
     await call("volume_up"); await until(hass, lambda: hass.states.get(P).attributes["volume_level"] == .33)
@@ -44,7 +44,7 @@ async def test_player_controls_real_device(hass, device):
 
 async def test_other_entities(hass, device):
     await add(hass, device); reg = er.async_get(hass); ids = {x.unique_id.split("_", 1)[1]: x.entity_id for x in reg.entities.values() if x.platform == "pisurround"}
-    assert set(ids) == {"player", "upmix", "center_level", "subwoofer_level", "rear_level", "tv_format", "sound_card", "night", "dialog", "bass", "treble"}
+    assert set(ids) == {"player", "upmix", "center_level", "subwoofer_level", "rear_level", "tv_format", "sound_card", "night", "dialog", "bass", "treble", "auto_source"}
     await hass.services.async_call("number", "set_value", {"entity_id": ids["rear_level"], "value": 2.5}, blocking=True)
     await hass.services.async_call("select", "select_option", {"entity_id": ids["upmix"], "option": "all"}, blocking=True)
     await until(hass, lambda: hass.states.get(ids["rear_level"]).state == "2.5" and hass.states.get(ids["upmix"]).state == "all")
@@ -53,6 +53,28 @@ async def test_other_entities(hass, device):
     await until(hass, lambda: hass.states.get(ids["night"]).state == "high" and float(hass.states.get(ids["bass"]).state) == 4)
     p = (await raw(device))["config"]; g = p["profiles"][p["profile"]]["gains"]; assert g["RL"] == g["RR"] == 2.5
     assert hass.states.get(ids["sound_card"]).state == "off"; await until(hass, lambda: hass.states.get(ids["tv_format"]).state == "pcm")
+
+async def test_automatic_source_is_a_switch(hass, device):
+    await add(hass, device); sw = er.async_get(hass).async_get_entity_id("switch", "pisurround", f"{(await raw(device))['id']}_auto_source"); assert hass.states.get(sw).state == "on"
+    pick = lambda s: hass.services.async_call("media_player", "select_source", {"entity_id": P, "source": s}, blocking=True); turn = lambda on: hass.services.async_call("switch", f"turn_{on}", {"entity_id": sw}, blocking=True)
+    await pick("AirPlay"); s = await raw(device); assert s["status"]["held"] and s["config"]["source"] == "airplay"; await turn("on"); assert not (await raw(device))["status"]["held"]
+    await turn("off"); await until(hass, lambda: hass.states.get(sw).state == "off"); await pick("Spotify"); s = await raw(device); assert not s["status"]["held"] and s["config"]["source"] == "spotify"
+    await pick("Auto"); await until(hass, lambda: hass.states.get(sw).state == "on")                  # automations made for older versions
+
+async def test_bluetooth_devices_are_sources(hass, device):
+    e = await add(hass, device); c = e.runtime_data; d = await raw(device); sent = []
+    async def send(**v): sent.append(v)
+    c.send = send; bt = lambda i, n, on=False: {"id": f"bt_aabbccdd00{i}", "kind": "bluetooth", "name": n, "active": on}
+    def show(*l, **status): c.async_set_updated_data({**d, "sources": [*d["sources"][:3], *l], "config": {**d["config"], "source": status.get("source", "tv")}, "status": {**d["status"], **status}, "track": {"title": "Song", "artist": "", "album": ""}})
+    show(bt(11, "Phone", True), source="bt_aabbccdd0011", active=True); await hass.async_block_till_done(); a = hass.states.get(P).attributes
+    assert a["source_list"] == ["TV", "AirPlay", "Spotify", "Phone"] and a["source"] == a["app_name"] == "Phone"
+    show(bt(11, "Phone"), bt(22, "phone"), bt(33, "TV")); await hass.async_block_till_done(); l = hass.states.get(P).attributes["source_list"]; assert l[3:] == ["Phone (0011)", "phone (0022)", "TV (0033)"]
+    await hass.services.async_call("media_player", "select_source", {"entity_id": P, "source": "phone (0022)"}, blocking=True); assert sent == [{"source": "bt_aabbccdd0022"}]
+    show(); await hass.async_block_till_done(); assert hass.states.get(P).attributes["source_list"] == ["TV", "AirPlay", "Spotify"]
+
+async def test_device_with_an_older_version(hass, device):
+    e = await add(hass, device); d = await raw(device); del d["sources"]; d["config"]["source"] = "auto"; e.runtime_data.async_set_updated_data(d); await hass.async_block_till_done()
+    a = hass.states.get(P).attributes; assert a["source_list"] == ["TV", "AirPlay", "Spotify", "Bluetooth"] and a.get("source") is None
 
 async def test_restart_and_unload(hass, device):
     e = await add(hass, device); e.runtime_data.retry_min = 1

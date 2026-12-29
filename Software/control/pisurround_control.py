@@ -7,18 +7,20 @@ import i18n
 from i18n import Err, builtin
 from front import Front
 import calibration
+import debug
+from bluetooth import Bluetooth
 from measuring import Measuring
 from netclient import Net, WEB, own_host
 from nowplaying import NowPlaying
+from sources import KINDS, RETURN, Sources, labels
 from updates import Updates
 from version import VERSION, keep_config
 
-SCHEMA = 2                               # version of the configuration file, see upgrade()
+SCHEMA = 3                               # version of the configuration file, see upgrade()
 CONFIG = Path(os.environ.get("PISURROUND_CONFIG", "/var/lib/pisurround/config.json"))
 SOCKET = os.environ.get("PISURROUND_SOCKET", "/run/pisurround/engine.sock")
 CH = ["FL", "FR", "FC", "LFE", "RL", "RR"]
-SOURCES = ["auto", "tv", "airplay", "spotify", "bluetooth"]
-ACTIONS = ["volume_up", "volume_down", "mute", "next_source", "next_profile", "night"] + [f"source_{s}" for s in SOURCES]
+ACTIONS = ["volume_up", "volume_down", "mute", "next_source", "next_profile", "night"] + [f"source_{s}" for s in KINDS]
 SOUND = 343.0
 START = os.environ.get("PISURROUND_START", "engine.start")   # next to the configuration: commands that let the engine play correctly before the control service is up
 STEPS = ("language", "name", "wifi", "card", "speakers", "room", "measure", "levels", "tv", "remote", "done")
@@ -31,7 +33,7 @@ def profile(**k):
     p.update(k); return p
 
 DEFAULT = {
-    "name": "PiSurround", "volume": 25, "max_db": -10, "mute": False, "source": "auto", "profile": "movie", "language": i18n.DEFAULT, "schema": SCHEMA,
+    "name": "PiSurround", "volume": 25, "max_db": -10, "mute": False, "source": "tv", "auto_source": True, "auto_return": 10, "profile": "movie", "language": i18n.DEFAULT, "schema": SCHEMA,
     "profiles": {
         "movie": profile(),
         "gaming": profile(surround=.9, center=.5),
@@ -42,7 +44,7 @@ DEFAULT = {
     "room": {"width": 4.5, "depth": 4.0, "listener": [2.25, 2.6], "level_compensation": True,
              "speakers": {"FL": [1.0, .4], "FR": [3.5, .4], "FC": [2.25, .35], "LFE": [.5, .4], "RL": [.8, 3.6], "RR": [3.7, 3.6]}},
     "calibration": None,                  # result of the measurement with the phone, see calibration.py. The drawing stays untouched
-    "lipsync": 0, "trims": {s: 0 for s in SOURCES[1:]},
+    "lipsync": 0, "trims": {s: 0 for s in KINDS},
     "display": {"timeout": 8, "brightness": 5, "on_change": False},
     "map": None,                          # order of the outputs, None = as the card reports them
     "setup": {"done": False, "step": "language"},
@@ -52,14 +54,19 @@ DEFAULT = {
 OLD_PROFILES = {"Film": "movie", "Gaming": "gaming", "Musik": "music", "Party": "party", "Nacht": "night"}
 OLD_STEPS = {"wlan": "wifi", "karte": "card", "boxen": "speakers", "raum": "room", "pegel": "levels", "fernbedienung": "remote", "fertig": "done"}
 def upgrade(c):
+    """Brings the settings of an older version up to date, step by step."""
+    if c.get("schema", 1) < 2: c = english(c)
+    if c.get("schema", 1) < 3:                            # "auto" was a source. Whoever had chosen a fixed one keeps it
+        auto = c.get("source", "auto") == "auto"; c = {**c, "auto_source": auto, "source": "tv" if auto else c["source"], "schema": 3}
+    return c
+def english(c):
     """Up to version 1.4 everything was German and the built-in profiles had German names. Nothing is lost: names are mapped, your own profiles stay."""
-    if c.get("schema", 1) >= SCHEMA: return c
     names = {}
     for k in c.get("profiles", {}):
         n = OLD_PROFILES.get(k) or (f"{k} 2" if builtin(k) else k)          # your own profile may be called like a built-in one
         while n in names.values(): n += " 2"
         names[k] = n
-    c = {"language": "de", **c, "schema": SCHEMA}
+    c = {"language": "de", **c, "schema": 2}
     if names: c["profiles"] = {names[k]: v for k, v in c["profiles"].items()}
     if "profile" in c: c["profile"] = names.get(c["profile"]) or OLD_PROFILES.get(c["profile"], c["profile"])
     if "step" in c.get("setup", {}): c["setup"] = {**c["setup"], "step": OLD_STEPS.get(c["setup"]["step"], c["setup"]["step"])}
@@ -122,6 +129,10 @@ def check_display(d):
     if set(d) != set(DEFAULT["display"]) or not isinstance(d["on_change"], bool): raise Err("error.value", field="display")
     if num(d["timeout"], 3, 60) != int(d["timeout"]) or num(d["brightness"], 1, 10) != int(d["brightness"]): raise Err("error.value", field="display")
 
+def check_return(v):
+    if num(v, *RETURN) != int(v): raise Err("error.value", field="auto_return")
+    return int(v)
+
 def check_map(m):
     if m is not None and (not isinstance(m, list) or any(isinstance(i, bool) or not isinstance(i, int) for i in m) or sorted(m) != list(range(6))): raise Err("error.value", field="map")
 
@@ -151,7 +162,7 @@ class Control:
         self.quiet = {}; self.last_key = None; self.applied_mqtt = None
         self.status, self.clients, self.online, self.mqtt, self.learn, self._save = {}, set(), False, None, None, None
         self.test = None; self.test_task = None; self.compare = self.bypass = False; self.compare_task = None; self.sent = []; self.sent_to = None; self.push_lock = asyncio.Lock()
-        self.now = NowPlaying(self); self.front = Front(self); self.net = Net(self); self.measuring = Measuring(self); self.update = Updates(self); other = keep_config(self.path)
+        self.now = NowPlaying(self); self.select = Sources(self); self.front = Front(self); self.net = Net(self); self.measuring = Measuring(self); self.update = Updates(self); self.bt = Bluetooth(self); other = keep_config(self.path)
         if self.path.exists():
             # Whoever already has a configuration isn't sent through the wizard again
             try: self.cfg.update({"setup": {"done": True, "step": "done"}, **upgrade(json.loads(self.path.read_text()))})
@@ -164,10 +175,18 @@ class Control:
             if self.cfg["calibration"] is not None and not calibration.check(self.cfg["calibration"]): self.cfg["calibration"] = None
         elif os.environ.get("PISURROUND_LANG") in i18n.CODES: self.cfg["language"] = os.environ["PISURROUND_LANG"]       # install.sh --lang=
         if self.cfg["language"] not in i18n.CODES: self.cfg["language"] = i18n.DEFAULT
+        if not isinstance(self.cfg["auto_source"], bool): self.cfg["auto_source"] = True
+        self.select.load()
+        try: check_return(self.cfg["auto_return"])
+        except ValueError: self.cfg["auto_return"] = DEFAULT["auto_return"]
         i18n.use(self.cfg["language"])
         # fixed id by which Home Assistant recognises the device
         self.new_id = "id" not in self.cfg or other; self.cfg.setdefault("id", uuid.uuid4().hex)
         self.cfg["volume"] = min(self.cfg["volume"], 40)      # never start loud
+
+    def sources(self):
+        """Everything that can be selected right now, in order: {"id", "kind", "name", "active"}. See sources.py."""
+        return self.select.list()
 
     def save(self):
         if self._save: self._save.cancel()
@@ -176,7 +195,7 @@ class Control:
         self._save = None; self.path.parent.mkdir(parents=True, exist_ok=True)
         t = self.path.with_suffix(".tmp"); fd = os.open(t, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w") as f:
-            json.dump(self.cfg, f, ensure_ascii=False, indent=1)
+            json.dump(self.select.stored(), f, ensure_ascii=False, indent=1)
             f.flush(); os.fsync(f.fileno())
         os.replace(t, self.path)
         # this is how the engine plays after the next power-on, never loud
@@ -185,7 +204,7 @@ class Control:
     def commands(self, start=False):
         c = self.cfg; volume = min(c["volume"], 40) if start else c["volume"]; p = c["profiles"][c["profile"]]; al = tuned(c, self.bypass and not start)
         out = [f"maxvolume {c['max_db']}", f"volume {percent_to_db(volume, c['max_db'])}", f"mute {int(c['mute'])}",
-               f"source {c['source']}", f"upmix {p['upmix']}", f"crossover {p['crossover']}", f"lfe {p['lfe']}",
+               f"source {self.select.command(start)}", f"upmix {p['upmix']}", f"crossover {p['crossover']}", f"lfe {p['lfe']}",
                f"center {p['center']}", f"surround {p['surround']}",
                f"bass {p['bass']}", f"treble {p['treble']}", f"dialog {p['dialog']}", f"loudness {int(p['loudness'])}", f"night {p['night']}",
                f"subsonic {p['subsonic']}", f"eqoff {int(self.compare and not start)}", f"lipsync {c['lipsync']}", f"corroff {int(not (c['calibration'] and c['calibration']['on'] and c['calibration']['filters_on']) or self.bypass and not start)}"]
@@ -203,7 +222,7 @@ class Control:
     async def push(self, save=True):
         """Sends only what changed. After a new connection, everything."""
         async with self.push_lock:
-            cmds = self.commands(); same = self.engine.w and self.engine.w is self.sent_to and len(cmds) == len(self.sent)
+            self.bt.route(); cmds = self.commands(); same = self.engine.w and self.engine.w is self.sent_to and len(cmds) == len(self.sent)
             new = [c for i, c in enumerate(cmds) if not same or c != self.sent[i]]
             if new:
                 ans = await self.engine.send(*new); self.online = ans is not None
@@ -214,8 +233,8 @@ class Control:
 
     def public(self):
         c = copy.deepcopy(self.cfg); c["mqtt"]["password"] = bool(c["mqtt"]["password"])
-        return {"id": c.pop("id"), "version": VERSION, "languages": i18n.names(), "config": c, "alignment": tuned(c), "measure": self.measuring.public(), "status": self.status, "online": self.online,
-                "learn": self.learn, "test": self.test, "track": self.now.current(), "compare": self.compare, "bypass": self.bypass, "actions": ACTIONS, "net": self.net.public(), "update": self.update.public(),
+        return {"id": c.pop("id"), "version": VERSION, "languages": i18n.names(), "config": c, "alignment": tuned(c), "measure": self.measuring.public(), "sources": self.sources(), "status": self.select.status(), "online": self.online,
+                "learn": self.learn, "test": self.test, "track": self.now.current(), "compare": self.compare, "bypass": self.bypass, "actions": ACTIONS, "net": self.net.public(), "update": self.update.public(), "bluetooth": self.bt.public(), "debug": debug.on(),
                 "homeassistant": {"integration": any(v == "homeassistant" for v in self.quiet.values()), "mqtt": bool(self.mqtt and self.mqtt.up)}}
     async def _send(self, group, msg):
         async def one(ws):
@@ -224,7 +243,7 @@ class Control:
         if group: await asyncio.gather(*(one(w) for w in list(group)))
     async def broadcast(self, full=True):
         """Browsers get levels all the time, "quiet" clients (Home Assistant) only real changes."""
-        s = self.status; key = (self.online, *(s.get(k) for k in ("source", "active", "tv_format", "out_open", "tv_open")), json.dumps(self.now.current()))
+        s = self.select.status(); key = (self.online, *(s.get(k) for k in ("source", "active", "tv_format", "out_open", "tv_open", "held")), json.dumps(self.sources()), json.dumps(self.now.current()))
         changed = key != self.last_key; self.last_key = key
         if full or changed:
             msg = json.dumps(self.public()); await self._send(self.quiet, msg)
@@ -252,8 +271,14 @@ class Control:
                 if not isinstance(v, bool): raise Err("error.value", field="mute")
                 n[k] = v
             elif k == "source":
-                if v not in SOURCES: raise Err("error.value", field="source")
+                if v == "auto": n["auto_source"] = True          # up to 2.x this was a source, old automations still send it
+                elif v == "bluetooth" and (s := self.select.of_kind(v)): n[k] = s          # whoever is connected
+                elif v not in self.select.ids(): raise Err("error.value", field="source")
+                else: n[k] = v
+            elif k == "auto_source":
+                if not isinstance(v, bool): raise Err("error.value", field="auto_source")
                 n[k] = v
+            elif k == "auto_return": n[k] = check_return(v)
             elif k == "profile":
                 n[k] = self.find_profile(n, v)
             elif k == "sound":                                   # change the active profile
@@ -293,7 +318,7 @@ class Control:
             elif k == "lipsync": n[k] = num(v, 0, 200)
             elif k == "trims":
                 n[k].update(v)
-                if set(n[k]) != set(SOURCES[1:]): raise Err("error.value", field="trims")
+                if set(n[k]) != set(KINDS): raise Err("error.value", field="trims")
                 for q in n[k].values(): num(q, -12, 12)
             elif k == "display": n[k].update(v); check_display(n[k])
             elif k == "map": check_map(v); n[k] = v
@@ -304,6 +329,8 @@ class Control:
             else: raise Err("error.unknown", field=k)
         if "volume" in d and d["volume"] > self.cfg["volume"] and "mute" not in d: n["mute"] = False
         self.cfg = n
+        if d.get("source", "auto") != "auto": self.select.picked()
+        elif "source" in d or "auto_source" in d: self.select.release()          # turning it on again also ends a hold
         if "language" in d:
             i18n.use(n["language"])
             if self.mqtt and self.mqtt.up: self.mqtt.discovery()
@@ -323,14 +350,17 @@ class Control:
         try: await self.net.request("name", name=self.cfg["name"])
         except ValueError as e: print("Name:", e)
 
-    async def action(self, a):
+    async def action(self, a, here=False):
+        """here: somebody at the device (or debug mode). Only then does picking Bluetooth open pairing, see docs/bluetooth.md."""
         c = self.cfg
         if a in ("volume_up", "volume_down"): await self.patch({"volume": max(0, min(100, c["volume"] + (2 if a == "volume_up" else -2)))})
         elif a == "mute": await self.patch({"mute": not c["mute"]})
         elif a == "night": await self.patch({"sound": {"night": 0 if c["profiles"][c["profile"]]["night"] else 2}})
-        elif a == "next_source": await self.patch({"source": SOURCES[(SOURCES.index(c["source"]) + 1) % len(SOURCES)]})
+        elif a == "next_source": l = self.select.ids(); await self.patch({"source": l[(l.index(c["source"]) + 1) % len(l) if c["source"] in l else 0]}); here and self.bt.later(self.bt.invite_later())
         elif a == "next_profile": l = list(c["profiles"]); await self.patch({"profile": l[(l.index(c["profile"]) + 1) % len(l)]})
-        elif a.startswith("source_") and a[7:] in SOURCES: await self.patch({"source": a[7:]})
+        elif a == "source_auto": await self.patch({"auto_source": True})          # learned with an older version
+        elif a.startswith("source_") and a[7:] in KINDS:
+            if s := self.select.of_kind(a[7:]): await self.patch({"source": s}); here and self.bt.invite()
         else: raise Err("error.unknown", field="action")
 
     async def testtone(self, ch):
@@ -359,7 +389,8 @@ class Control:
         while True:
             a = await self.engine.send("status"); was = self.online; self.online = a is not None
             if a: self.status = a[0]
-            if self.online and (not was or self.engine.w is not self.sent_to): await self.push(save=False)       # engine (re)started
+            moved = self.select.step()
+            if self.online and (moved or not was or self.engine.w is not self.sent_to): await self.push(save=False)       # another source, or the engine (re)started
             elif self.clients or self.quiet or self.mqtt or was != self.online: await self.broadcast(full=was != self.online)
             await asyncio.sleep(.2 if self.clients else 1)
 
@@ -394,7 +425,7 @@ class Control:
                         a = self.cfg["ir"].get(code)
                         # allow repeats for the volume only
                         if a and (a.startswith("volume") or code != last[0] or now - last[1] > .4): 
-                            if now >= last[1]: await self.action(a)
+                            if now >= last[1]: await self.action(a, here=True)
                         last = (code, max(now, last[1]))
             except OSError: pass
             finally: open_.pop(dev.path, None)
@@ -403,7 +434,8 @@ class Control:
                 if path in open_: continue
                 try: d = evdev.InputDevice(path)
                 except OSError: continue
-                if re.search(r"rotary|gpio|ir[_ -]|button", d.name, re.I): open_[path] = asyncio.create_task(reader(d))
+                # Bluetooth (bus 5) never counts: BlueZ creates input devices that carry the name of the phone, and "button" would be the menu knob
+                if d.info.bustype != 5 and re.search(r"rotary|gpio|ir[_ -]|button", d.name, re.I): open_[path] = asyncio.create_task(reader(d))
                 else: d.close()
             await asyncio.sleep(5)
 
@@ -422,9 +454,14 @@ class Mqtt:
         t = lambda k: i18n.t("mqtt." + k)
         return {("number", "volume"): dict(name=t("volume"), min=0, max=100, step=1, unit_of_measurement="%", icon="mdi:volume-high"),
                 ("switch", "mute"): dict(name=t("mute"), icon="mdi:volume-off"),
-                ("select", "source"): dict(name=t("source"), options=SOURCES, icon="mdi:import"),
+                ("select", "source"): dict(name=t("source"), options=list(self.options().values()), icon="mdi:import"),
+                ("switch", "auto_source"): dict(name=t("auto_source"), icon="mdi:import"),
                 ("select", "profile"): dict(name=t("profile"), options=list(self.c.cfg["profiles"]), icon="mdi:tune"),
                 ("sensor", "active_source"): dict(name=t("active_source")), ("sensor", "format"): dict(name=t("format"))}
+    def options(self):
+        """Ids for the built-in sources, names for Bluetooth devices."""
+        return labels(self.c.sources(), str)
+    def listed(self): return list(self.c.cfg["profiles"]), list(self.options().values())
     def flag(self, up):
         self.up = up; self.loop.call_soon_threadsafe(lambda: asyncio.ensure_future(self.c.broadcast()))
     def stop(self):
@@ -438,21 +475,21 @@ class Mqtt:
             d = dict(e, unique_id=f"pisurround_{key}", object_id=f"pisurround_{key}", device=dev, availability_topic="pisurround/online", state_topic=f"pisurround/state/{key}")
             if kind != "sensor": d["command_topic"] = f"pisurround/set/{key}"
             self.cl.publish(f"homeassistant/{kind}/pisurround/{key}/config", json.dumps(d), retain=True)
-        self.names = list(self.c.cfg["profiles"]); self.publish_state()
+        self.names = self.listed(); self.publish_state()
     def publish_state(self):
-        c, s = self.c.cfg, self.c.status
-        if getattr(self, "names", None) not in (None, list(c["profiles"])): self.discovery(); return
-        for k, v in {"volume": round(c["volume"]), "mute": "ON" if c["mute"] else "OFF", "source": c["source"], "profile": c["profile"],
-                     "active_source": s.get("source", "?"), "format": s.get("tv_format", "?")}.items():
+        c, s, names = self.c.cfg, self.c.select.status(), self.options()
+        if getattr(self, "names", None) not in (None, self.listed()): self.discovery(); return
+        for k, v in {"volume": round(c["volume"]), "mute": "ON" if c["mute"] else "OFF", "source": names.get(c["source"], c["source"]), "auto_source": "ON" if c["auto_source"] else "OFF", "profile": c["profile"],
+                     "active_source": names.get(s["source"], s["source"]), "format": s.get("tv_format", "?")}.items():
             if self.last.get(k) != v: self.last[k] = v; self.cl.publish(f"pisurround/state/{k}", str(v), retain=True)
     def parse(self, topic, v):
         k = topic.rsplit("/", 1)[-1]
-        return {"volume": lambda: float(v), "mute": lambda: v == "ON", "source": lambda: v, "profile": lambda: v}[k](), k
+        return {"volume": lambda: float(v), "mute": lambda: v == "ON", "source": lambda: v, "auto_source": lambda: v == "ON", "profile": lambda: v}[k](), k
     def message(self, topic, v):
         try: val, k = self.parse(topic, v)
         except (KeyError, ValueError): return
         async def go():
-            try: await self.c.patch({k: val})
+            try: await self.c.patch({k: next((i for i, n in self.options().items() if n == val), val) if k == "source" else val})
             except ValueError as e: print("MQTT:", e)
         asyncio.run_coroutine_threadsafe(go(), self.loop)
 
@@ -478,8 +515,11 @@ def make_app(ctl, background=True):
         if r.match_info["code"] not in i18n.CODES: raise web.HTTPNotFound()
         return web.FileResponse(i18n.DIR / f"{r.match_info['code']}.json", headers={"Cache-Control": "no-cache"})
     async def state(r): return web.json_response(ctl.public())
-    async def patch(r): await ctl.patch(await r.json()); return web.json_response({"ok": True})
-    async def action(r): await ctl.action((await r.json())["action"]); return web.json_response({"ok": True})
+    async def patch(r):
+        d = await r.json(); await ctl.patch(d)
+        if "source" in d and debug.on(): ctl.bt.invite()
+        return web.json_response({"ok": True})
+    async def action(r): await ctl.action((await r.json())["action"], here=debug.on()); return web.json_response({"ok": True})
     async def test(r): await ctl.testtone((await r.json())["channel"]); return web.json_response({"ok": True})
     async def compare(r): d = await r.json(); await ctl.set_compare(d["on"], d.get("what", "sound")); return web.json_response({"ok": True})
     async def learn(r):
@@ -494,6 +534,12 @@ def make_app(ctl, background=True):
     async def update(r):
         if not own_host(r.host): raise web.HTTPForbidden()
         return web.json_response({"ok": True, **await ctl.update.web(await r.json())})
+    async def bluetooth(r):
+        if not own_host(r.host): raise web.HTTPForbidden()
+        await ctl.bt.web(await r.json()); return web.json_response({"ok": True})
+    async def debug_mode(r):
+        if not own_host(r.host): raise web.HTTPForbidden()
+        await debug.web(ctl, await r.json()); return web.json_response({"ok": True})
     async def update_file(r):
         if not own_host(r.host): raise web.HTTPForbidden()
         await ctl.update.receive(r.headers.get("X-Ticket"), r.content_length, r.content.iter_chunked(1 << 17)); return web.json_response({"ok": True})
@@ -510,11 +556,11 @@ def make_app(ctl, background=True):
         return s
     app.add_routes(ctl.measuring.routes())
     page = lambda n: lambda r: _file(st / n)
-    app.add_routes([web.get("/" + n, page(n)) for n in ("core.js", "home.js", "sound.js", "device.js", "room.js", "setup.js", "app.js")])
+    app.add_routes([web.get("/" + n, page(n)) for n in ("core.js", "home.js", "sound.js", "device.js", "bluetooth.js", "room.js", "setup.js", "app.js")])
     app.add_routes([web.get("/", index), web.get("/lang/{code}.json", lang), web.get("/api/state", state), web.post("/api/set", patch), web.post("/api/action", action),
-                    web.post("/api/test", test), web.post("/api/learn", learn), web.post("/api/compare", compare), web.post("/api/net", net), web.post("/api/update", update), web.post("/api/update/file", update_file), web.get("/api/health", health), web.get("/ws", ws), web.get("/{rest:.*}", nothing)])
+                    web.post("/api/test", test), web.post("/api/learn", learn), web.post("/api/compare", compare), web.post("/api/net", net), web.post("/api/update", update), web.post("/api/bluetooth", bluetooth), web.post("/api/debug", debug_mode), web.post("/api/update/file", update_file), web.get("/api/health", health), web.get("/ws", ws), web.get("/{rest:.*}", nothing)])
     async def start(app):
-        app[TASKS] = [asyncio.create_task(ctl.poll()), asyncio.create_task(ctl.inputs()), asyncio.create_task(ctl.front.run()), asyncio.create_task(ctl.now.run()), asyncio.create_task(ctl.net.run()), asyncio.create_task(ctl.update.run()), asyncio.create_task(ctl.update.auto())]
+        app[TASKS] = [asyncio.create_task(ctl.poll()), asyncio.create_task(ctl.inputs()), asyncio.create_task(ctl.front.run()), asyncio.create_task(ctl.now.run()), asyncio.create_task(ctl.net.run()), asyncio.create_task(ctl.bt.run()), asyncio.create_task(ctl.update.run()), asyncio.create_task(ctl.update.auto())]
         if ctl.new_id: ctl.save()
         ctl.restart_mqtt()
     async def stop(app):

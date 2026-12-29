@@ -1,6 +1,7 @@
 """Updates from the point of view of the control service: confirmation at the device, the nightly schedule and the way of an uploaded file to the
 update service. Checking and writing happens over there (image/pisurround-update). Without that service, state stays None: nothing is updated from here."""
 import asyncio, datetime, json, os, random, secrets, time
+import debug
 from i18n import DEFAULT, Err, t, table
 from netclient import Net
 from version import VERSION
@@ -25,8 +26,9 @@ class Updates(Net):
 
     # --- Confirmation at the device ---------------------------------------
     async def confirm(self, what, action):
-        """The web interface has no password. So whatever weakens the protection needs somebody standing in front of the device."""
-        if self.state.get("allowed"): await action(); return {"done": True}
+        """The web interface has no password. So whatever weakens the protection needs somebody standing in front of the device,
+        or a file on the card: updates.txt for one hour, debug.txt until it is switched off."""
+        if self.state.get("allowed") or debug.on(): await action(); return {"done": True}
         if not self.display(): raise Err("update.error.no_display")
         if self.clock() < self.locked: raise Err("update.error.locked")
         if self.question: raise Err("update.error.asking")

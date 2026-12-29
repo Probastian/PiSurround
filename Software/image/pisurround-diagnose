@@ -2,9 +2,11 @@
 """Says what is wrong, even without display, network and hotspot. See docs/diagnosis.md.
 
   always                        the green LED blinks a code, see CODES
-  file "debug.txt" on the card  also writes report.txt on the first partition and a short version to HDMI, for ten minutes after switching on
+  file "debug.txt" on the card  also writes report.txt on the first partition and a short version to HDMI, for ten minutes after switching on,
+                                and lets the web interface do what otherwise needs somebody at the device (DEBUG)
+  diagnose off                  deletes debug.txt and ends this. The web interface may ask for it
 
-Nothing here can be reached or switched on over the network. The report is made of fixed commands only, and everything in it goes through Cleaner."""
+Nothing here can be switched on over the network. The report is made of fixed commands only, and everything in it goes through Cleaner."""
 import importlib.machinery, importlib.util, json, os, re, struct, subprocess, sys, time
 from pathlib import Path
 
@@ -13,6 +15,7 @@ _l = importlib.machinery.SourceFileLoader("slot", str(Path(__file__).with_name("
 slot = importlib.util.module_from_spec(importlib.util.spec_from_loader("slot", _l)); _l.exec_module(slot)
 
 DATA = Path("/data"); LED = Path("/sys/class/leds/ACT")
+DEBUG = Path("/run/pisurround-debug/on")          # tells the control service about debug.txt. The folder belongs to root, see control/debug.py
 SIZE = 131072                       # of report.txt. It is part of the image and only ever overwritten in place, so the card's file system can't break
 WHEN = (20, 45, 120, 300, 600)      # seconds after the start of this service
 START = 40                          # before that, problems are still normal
@@ -135,8 +138,26 @@ def report(short, clean, parts=sections):
     return clean("".join(out))
 
 # --- The card -----------------------------------------------------------------
+NAMES = (b"DEBUG   ", b"DEBUGT~")
 def wanted(path):
-    with open(path, "rb") as f: return any(e.startswith((b"DEBUG   ", b"DEBUGT~")) for e, _, _ in slot.Fat(f).entries())
+    with open(path, "rb") as f: return any(e.startswith(NAMES) for e, _, _ in slot.Fat(f).entries())
+def remove(path):
+    """Deletes debug.txt: marks its entries in the folder as free, one byte each. The short name goes first, because it is the one that counts.
+    The allocation table isn't written, so a file that wasn't empty leaves some unused space behind."""
+    with open(path, "r+b", buffering=0) as f:
+        fat = slot.Fat(f); short = []; long = []; parts = []
+        for at, e in fat.raw():
+            if e[0] != 0xe5 and e[11] == 0x0f: parts.append(at); continue                     # part of a long name, stands before the short one
+            if e[0] != 0xe5 and not e[11] & 0x18 and e.startswith(NAMES): short.append(at); long += parts
+            parts = []
+        for at in short + long:
+            sector = at // 512 * 512; b = bytearray(fat.at(sector, 512)); b[at - sector] = 0xe5; f.seek(sector); f.write(b)
+            if at in short: os.fsync(f.fileno())
+        os.fsync(f.fileno()); os.posix_fadvise(f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+    if wanted(path): raise OSError("debug.txt is still there. Is the card worn out?")
+def off(path, flag=None):
+    """The flag goes last: if the card can't be changed, the web interface still shows that debug mode is on."""
+    remove(path); (flag or DEBUG).unlink(missing_ok=True); print("Debug mode is off, debug.txt is deleted", flush=True)
 def store(path, data):
     """Overwrites the contents of report.txt and nothing else: not the folder, not the allocation table, never autoboot.txt."""
     if len(data) != SIZE: raise ValueError("size")
@@ -150,18 +171,25 @@ def store(path, data):
         f.seek(fat.place(first)); view = memoryview(data)
         while view: view = view[f.write(view):]
         os.fsync(f.fileno())
+def announce(path=None):
+    path = path or DEBUG
+    try: path.write_text(""); path.chmod(0o644)
+    except OSError as e: print("Debug mode not announced:", e, flush=True)
 def screen(text):
     try:
         with open("/dev/tty1", "w") as f: f.write("\x1b[2J\x1b[H\n" + text)
     except OSError: pass
 
-def main():
+def main(*args):
+    if args: return off(slot.disk() + "1") if args == ("off",) else sys.exit(__doc__)
     card = slot.disk() + "1"; begin = time.monotonic(); due = []; since = 0; what = None; looked = -99
     try: due = list(WHEN) if wanted(card) else []
     except OSError as e: print("First partition:", e)
-    if due: print("debug.txt found: writing report.txt", flush=True)
+    if due: print("debug.txt found: writing report.txt", flush=True); announce()
+    on = DEBUG.exists()
     while True:
         t = time.monotonic() - begin
+        if on and not DEBUG.exists(): due = []; on = False                             # switched off in the web interface
         if t - looked >= 10 or due and t >= due[0]:
             now, net = state(); looked = t
             if now != what: since = t; print("State:", CODES[now][1], flush=True)
@@ -175,4 +203,4 @@ def main():
         elif what == "ready" and t - since > 120: led("trigger", "mmc0"); time.sleep(5)      # all good: no light show in the living room
         else: blink(what)
 
-if __name__ == "__main__": main()
+if __name__ == "__main__": main(*sys.argv[1:])

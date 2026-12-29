@@ -6,6 +6,9 @@ ExecStart=/usr/local/lib/pisurround/diagnose
 Restart=on-failure
 RestartSec=10
 Nice=10
+# Only root can write here. The file "on" in it means that debug.txt was on the card
+RuntimeDirectory=pisurround-debug
+RuntimeDirectoryMode=0755
 MemoryMax=80M
 # Root, but only to read protected settings (to recognise what is private) and to write report.txt
 CapabilityBoundingSet=CAP_DAC_OVERRIDE

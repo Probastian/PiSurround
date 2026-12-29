@@ -31,16 +31,20 @@ class Fat:
         self.fat = res * 512; self.data = (res + n * size) * 512
     def at(self, pos, n): self.f.seek(pos); return self.f.read(n)
     def place(self, cluster): return self.data + (cluster - 2) * self.spc * 512
-    def entries(self):
+    def raw(self):
+        """Every entry of the top folder with its position, also deleted ones and the parts of long names."""
         c = self.root
         for _ in range(4096):
             if not 2 <= c < 0x0ffffff8: return
-            b = self.at(self.place(c), self.spc * 512)
+            at = self.place(c); b = self.at(at, self.spc * 512)
             for i in range(0, len(b), 32):
                 e = b[i:i + 32]
                 if e[0] == 0: return
-                if e[0] != 0xe5 and not e[11] & 0x18: yield e[:11], struct.unpack("<H", e[20:22])[0] << 16 | struct.unpack("<H", e[26:28])[0], struct.unpack("<I", e[28:32])[0]
+                yield at + i, e
             c = struct.unpack("<I", self.at(self.fat + c * 4, 4))[0] & 0x0fffffff
+    def entries(self):
+        for _, e in self.raw():
+            if e[0] != 0xe5 and not e[11] & 0x18: yield e[:11], struct.unpack("<H", e[20:22])[0] << 16 | struct.unpack("<H", e[26:28])[0], struct.unpack("<I", e[28:32])[0]
     def find(self, name): return next(((self.place(c), n) for e, c, n in self.entries() if e == name), None)
 def default(path):
     """Boot partition that starts when nothing special happens."""

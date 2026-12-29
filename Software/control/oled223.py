@@ -64,6 +64,11 @@ def big(s, w):
     """A bit smaller if the text can then stand still, otherwise big and scrolling."""
     return next((f for f in (BIG, (14, True), (13, True), (12, True)) if width(s, font(*f)) <= w), BIG)
 
+def cut(s, f, w):
+    if width(s, f) <= w: return s
+    while s and width(s + "…", f) > w: s = s[:-1]
+    return s.rstrip() + "…"
+
 def lines(sc):
     """The lines of a screen: (text, font, left edge, available width). Only these may scroll."""
     k = sc[0]
@@ -113,7 +118,7 @@ def render(sc, move=()):
     elif kind == "track": line(0, 14); line(1, 29); text(W - 1, 29, sc[4], (11, True), "rs")
     elif kind == "note": line(0, 14); line(1, 29)
     elif kind == "source":
-        _, name, i, n = sc; text(W // 2, 18, name, BIG, "ms")
+        _, name, i, n = sc; text(W // 2, 18, cut(name, font(*BIG), W - 16), BIG, "ms")
         d.polygon([(0, 12), (5, 7), (5, 17)], fill=1); d.polygon([(127, 12), (122, 7), (122, 17)], fill=1)
         for k in range(n):
             x = W // 2 - (n - 1) * 5 + k * 10
