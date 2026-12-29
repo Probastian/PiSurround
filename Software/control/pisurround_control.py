@@ -8,7 +8,7 @@ from i18n import Err, builtin
 from front import Front
 import calibration
 import debug
-from bluetooth import Bluetooth
+from bluetooth import SETTLE, Bluetooth
 from measuring import Measuring
 from netclient import Net, WEB, own_host
 from nowplaying import NowPlaying
@@ -261,7 +261,7 @@ class Control:
             try: self.mqtt = Mqtt(self)
             except Exception as e: print("MQTT off:", e)
 
-    async def patch(self, d):
+    async def patch(self, d, settle=0):
         """Partial change; everything is checked first, then applied."""
         n = copy.deepcopy(self.cfg)
         for k, v in d.items():
@@ -272,7 +272,7 @@ class Control:
                 n[k] = v
             elif k == "source":
                 if v == "auto": n["auto_source"] = True          # up to 2.x this was a source, old automations still send it
-                elif v == "bluetooth" and (s := self.select.of_kind(v)): n[k] = s          # whoever is connected
+                elif v == "bluetooth" and v not in self.select.ids() and (s := self.select.of_kind(v)): n[k] = s          # whoever is connected
                 elif v not in self.select.ids(): raise Err("error.value", field="source")
                 else: n[k] = v
             elif k == "auto_source":
@@ -337,6 +337,7 @@ class Control:
         if "mqtt" in d: self.restart_mqtt()
         if "name" in d and self.net.w: asyncio.ensure_future(self.rename())
         await self.push()
+        if d.get("source", "auto") != "auto": self.bt.chosen(settle)
 
     @staticmethod
     def find_profile(cfg, v):
@@ -356,7 +357,7 @@ class Control:
         if a in ("volume_up", "volume_down"): await self.patch({"volume": max(0, min(100, c["volume"] + (2 if a == "volume_up" else -2)))})
         elif a == "mute": await self.patch({"mute": not c["mute"]})
         elif a == "night": await self.patch({"sound": {"night": 0 if c["profiles"][c["profile"]]["night"] else 2}})
-        elif a == "next_source": l = self.select.ids(); await self.patch({"source": l[(l.index(c["source"]) + 1) % len(l) if c["source"] in l else 0]}); here and self.bt.later(self.bt.invite_later())
+        elif a == "next_source": l = self.select.ids(); await self.patch({"source": l[(l.index(c["source"]) + 1) % len(l) if c["source"] in l else 0]}, settle=SETTLE); here and self.bt.later(self.bt.invite_later())
         elif a == "next_profile": l = list(c["profiles"]); await self.patch({"profile": l[(l.index(c["profile"]) + 1) % len(l)]})
         elif a == "source_auto": await self.patch({"auto_source": True})          # learned with an older version
         elif a.startswith("source_") and a[7:] in KINDS:
@@ -560,7 +561,7 @@ def make_app(ctl, background=True):
     app.add_routes([web.get("/", index), web.get("/lang/{code}.json", lang), web.get("/api/state", state), web.post("/api/set", patch), web.post("/api/action", action),
                     web.post("/api/test", test), web.post("/api/learn", learn), web.post("/api/compare", compare), web.post("/api/net", net), web.post("/api/update", update), web.post("/api/bluetooth", bluetooth), web.post("/api/debug", debug_mode), web.post("/api/update/file", update_file), web.get("/api/health", health), web.get("/ws", ws), web.get("/{rest:.*}", nothing)])
     async def start(app):
-        app[TASKS] = [asyncio.create_task(ctl.poll()), asyncio.create_task(ctl.inputs()), asyncio.create_task(ctl.front.run()), asyncio.create_task(ctl.now.run()), asyncio.create_task(ctl.net.run()), asyncio.create_task(ctl.bt.run()), asyncio.create_task(ctl.update.run()), asyncio.create_task(ctl.update.auto())]
+        app[TASKS] = [asyncio.create_task(ctl.poll()), asyncio.create_task(ctl.inputs()), asyncio.create_task(ctl.front.run()), asyncio.create_task(ctl.now.run()), asyncio.create_task(ctl.net.run()), asyncio.create_task(ctl.bt.run()), asyncio.create_task(ctl.bt.scan()), asyncio.create_task(ctl.update.run()), asyncio.create_task(ctl.update.auto())]
         if ctl.new_id: ctl.save()
         ctl.restart_mqtt()
     async def stop(app):

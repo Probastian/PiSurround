@@ -33,6 +33,7 @@ class Sources:
     # --- The list --------------------------------------------------------
     async def set_devices(self, devices):
         """SEAM for Bluetooth. A list of {"id": "bt_" + 12 hex digits, "name": str, "active": bool} takes the place of the entry "bluetooth".
+        With "near": True it is only in range and gets connected when it is picked. As long as all are like that, "bluetooth" stays on the list.
         None = nobody is connected, or devices aren't told apart: there is just that one entry. [] = no Bluetooth at all."""
         self.devices = devices; moved = self.step()
         if moved: await self.c.push(save=False)
@@ -40,7 +41,9 @@ class Sources:
     def list(self):
         play = self.playing(); one = lambda k: {"id": k, "kind": k, "name": None, "active": k in play}
         bt = [one("bluetooth")] if self.devices is None else [{"id": d["id"], "kind": "bluetooth", "name": d["name"], "active": bool(d["active"])} for d in self.devices]
+        if self.devices and len(self.absent()) == len(self.devices): bt.append({**one("bluetooth"), "active": False})
         return [*(one(k) for k in KINDS[:3]), *bt]
+    def absent(self): return {d["id"] for d in self.devices or () if d.get("near")}
     def ids(self): return [s["id"] for s in self.list()]
     def active(self, id): return any(s["active"] for s in self.list() if s["id"] == id)
     def playing(self):
@@ -48,9 +51,9 @@ class Sources:
         s = self.c.status
         return s.get("playing", [s.get("source")] if s.get("active") else []) if self.c.online else []
     def of_kind(self, kind):
-        """The entry of this kind: the selected one, else one that plays, else the first. None if there is none."""
-        l = [s for s in self.list() if s["kind"] == kind]; now = self.c.cfg["source"]
-        return max(l, key=lambda s: (s["active"], s["id"] == now))["id"] if l else None
+        """The entry of this kind: the selected one, else one that plays, else the first that is connected. None if there is none."""
+        l = [s for s in self.list() if s["kind"] == kind]; now = self.c.cfg["source"]; absent = self.absent()
+        return max(l, key=lambda s: (s["active"], s["id"] == now, s["id"] not in absent))["id"] if l else None
     def heard(self):
         """The engine knows only one Bluetooth input. Which device is on it is known in bluetooth.py."""
         kind = self.c.status.get("source", "tv"); r = self.c.bt.routed

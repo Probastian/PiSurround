@@ -15,7 +15,7 @@ def test_every_language_is_complete(code):
     assert set(en) - set(other) == set() and set(other) - set(en) == set()
     for k, v in other.items(): assert isinstance(v, str) and v.strip() and slots(v) == slots(en[k]), k
 def test_every_key_in_the_code_exists():
-    en = i18n.table("en"); code = "".join((SOFTWARE/"control"/f).read_text() for f in ("front.py", "oled223.py", "netclient.py", "pisurround_control.py", "calibration.py", "measuring.py", "updates.py", "bluetooth.py", "debug.py", *(f"static/{p.name}" for p in (SOFTWARE/"control/static").iterdir())))
+    en = i18n.table("en"); code = "".join((SOFTWARE/"control"/f).read_text() for f in ("front.py", "oled223.py", "netclient.py", "pisurround_control.py", "calibration.py", "measuring.py", "updates.py", "bluetooth.py", "nearby.py", "debug.py", *(f"static/{p.name}" for p in (SOFTWARE/"control/static").iterdir())))
     sections = {k.split(".")[0] for k in en}; used = {k for k in re.findall(r'"([a-z]+(?:\.[A-Za-z0-9_]+)+)"', code) if k.split(".")[0] in sections}
     used -= {"engine.start", "device.name", "measure.html", "measure.js", "room.js", "home.js", "device.js", "bluetooth.js", "bluetooth.tmp", "sound.js", "measure.warn_", *(f.name for f in (SOFTWARE/"control/static").iterdir())} - set(en); assert len(used) > 150 and used <= set(en), used - set(en)
     helper = (SOFTWARE/"image/pisurround-net").read_text(); codes = set(re.findall(r'Bad\("(\w+)"\)', helper)) | set(re.findall(r'text\([^"]*"\w+"\)?, \d+, \d+, "(\w+)"', helper)) | {"invalid", "not_saved"}

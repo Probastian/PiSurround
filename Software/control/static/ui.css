@@ -90,7 +90,7 @@ svg.box .cab{fill:var(--sheet);stroke:var(--ink);stroke-width:2.500}svg.box .con
 @media(min-width:900px){#home,body:not(.setup-on) #home{height:calc(100vh - 72px);max-height:760px}.setup-on #home>#live{display:grid}.setup-on #home>#now{display:grid}.hm-tiles{max-width:560px}.hm-tiles a{aspect-ratio:1.4}.hm-graph,.hm-band{max-width:680px}}
 @media(prefers-reduced-motion:reduce){.hm-plan .cone{transition:none}}
 /* Sources: a triangle on what plays, a pin on what was picked by hand, and the way back to automatic */
-.hm-src{display:flex;gap:8px;align-items:center}.hm-src .seg{flex:1;min-width:0}#src button{position:relative}#src .own{flex:1 1 auto;min-width:0;max-width:100%}#src .own span{min-width:0}
+.hm-src{display:flex;gap:8px;align-items:center}.hm-src .seg{flex:1;min-width:0}#src button{position:relative}#src .own{flex:1 1 auto;min-width:0;max-width:100%}#src .own span{min-width:0}#src .near{border:2px dashed var(--soft)}
 #src .live::after{content:"";position:absolute;right:5px;bottom:5px;width:8px;height:10px;background:currentColor;clip-path:polygon(0 0,100% 50%,0 100%)}
 .hm-pin{position:absolute;top:2px;right:2px;width:16px;height:16px}.hm-pin svg.i{width:16px;height:16px;display:block;fill:currentColor}
 .hm-back{position:relative;border-color:transparent;color:var(--act)}.hm-ring{position:absolute;inset:-1.5px;transform:rotate(-90deg);fill:none;stroke:var(--act);stroke-width:3}

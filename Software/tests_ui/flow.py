@@ -30,6 +30,7 @@ TAP = {
     "measure": ["t:measure.start", "#setup .main"],
     "bt_forget": ["#setup .bt-dev .ib.bad"],
     "debug_reset": ["t:menu.reset"],
+    "near": ["#src .near"],
     "bt_pair": ["t:bluetooth.pair", "#setup .main"],
     "go": ["#go", "t:measure.go", ".main"],
     "apply": ["t:measure.apply", "#setup .main"],
@@ -39,11 +40,11 @@ SECTIONS = {"wizard": L("Erster Start", "First start"), "home": L("Startseite", 
 STEPS = {"language": L("Sprache", "Language"), "name": L("Name", "Name"), "wifi": L("WLAN", "Wi-Fi"), "card": L("Soundkarte", "Sound card"), "speakers": L("Boxen zuordnen", "Speakers"), "room": L("Raum", "Room"), "measure": L("Einmessen", "Measuring"),
          "levels": L("Lautstärke", "Levels"), "tv": L("Fernseher", "TV"), "remote": L("Fernbedienung", "Remote"), "done": L("Fertig", "Done")}
 # section -> rows of frames, from left to right
-BOARD = {"wizard": [["w-" + k for k in STEPS]], "home": [["home", "settings"], ["home-held", "home-devices", "home-pairing"]],
+BOARD = {"wizard": [["w-" + k for k in STEPS]], "home": [["home", "settings"], ["home-held", "home-devices", "home-pairing", "home-near", "home-connecting"]],
          "sound": [["room", "room-selected", "room-far", "speakers", "speakers-playing"], ["sound", "sources", "equalizer", "equalizer-point"]],
          "measure": [["calibration", "m-warning", "m-page", "m-playing", "m-result", "m-applied"]],
          "device": [["network", "wifi-password", "wifi-switching", "wifi-wrong"], ["bluetooth", "bluetooth-forget", "bluetooth-open", "bluetooth-debug"], ["updates", "updates-on", "updates-offer", "updates-confirm", "updates-installing"], ["remote", "remote-learning", "display", "homeassistant", "device"], ["debug", "debug-reset"]]}
-NAMES = {**{"w-" + k: v for k, v in STEPS.items()}, "home": L("Start", "Home"), "settings": L("Einstellungen", "Settings"), "home-held": L("Quelle selbst gewählt", "Source picked by hand"), "home-devices": L("Mehrere Bluetooth-Geräte", "Several Bluetooth devices"), "home-pairing": L("Bluetooth gewählt, kein Gerät", "Bluetooth picked, no device"), "room": L("Raum", "Room"), "room-selected": L("Box gewählt", "Speaker selected"), "room-far": L("Zu weit weg", "Too far"),
+NAMES = {**{"w-" + k: v for k, v in STEPS.items()}, "home": L("Start", "Home"), "settings": L("Einstellungen", "Settings"), "home-held": L("Quelle selbst gewählt", "Source picked by hand"), "home-devices": L("Mehrere Bluetooth-Geräte", "Several Bluetooth devices"), "home-near": L("In der Nähe", "In range"), "home-connecting": L("Verbindet", "Connecting"), "home-pairing": L("Bluetooth gewählt, kein Gerät", "Bluetooth picked, no device"), "room": L("Raum", "Room"), "room-selected": L("Box gewählt", "Speaker selected"), "room-far": L("Zu weit weg", "Too far"),
          "speakers": L("Boxen", "Speakers"), "speakers-playing": L("Testton läuft", "Test tone"), "sound": L("Klang", "Sound"), "sources": L("Quellen", "Sources"), "equalizer": "Equalizer", "equalizer-point": L("Punkt gewählt", "Point selected"),
          "calibration": L("Beginn", "Start"), "m-warning": L("Hinweis", "Warning"), "m-page": L("Messseite", "Measuring page"), "m-playing": L("Messung läuft", "Playing"), "m-result": L("Ergebnis", "Result"), "m-applied": L("Übernommen", "Applied"),
          "network": L("WLAN", "Wi-Fi"), "wifi-password": L("Passwort", "Password"), "wifi-switching": L("Verbindet", "Switching"), "wifi-wrong": L("Falsches Passwort", "Wrong password"), "bluetooth": "Bluetooth", "bluetooth-forget": L("Vergessen", "Forget"), "bluetooth-open": L("Koppeln offen", "Pairing open"), "bluetooth-debug": L("Debugmodus", "Debug mode"), "updates": L("Updates aus", "Updates off"), "updates-on": L("Updates an", "Updates on"),
@@ -193,6 +194,8 @@ async def main_flow(s):
         if d["state"] != "off": s.post("/api/bluetooth", {"op": "disconnect", "id": d["id"]})
     if not await s.until(lambda m: any(x["id"] == "bluetooth" for x in m["sources"]), 5): warn("home-pairing: the devices are still there")
     s.post("/api/set", {"source": "bluetooth"}); await s.open(""); await s.shot("home-pairing")
+    if not await s.until(lambda m: any(d["state"] == "near" for d in m["bluetooth"]["devices"]), 20): warn("home-near: nobody is in range")
+    s.post("/api/set", {"auto_source": True}); await asyncio.sleep(.4); await s.shot("home-near", {"home-connecting": "near"}); await s.tap("near", "home-near"); await s.shot("home-connecting", quick=True)
 
 async def measure_flow(s):
     """On a service of its own, because the measuring sound takes most of a minute. The demo invents the recording."""

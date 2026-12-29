@@ -5,7 +5,7 @@ passed on: its address goes into a file, and tools/pisurround-bluetooth runs one
 Pairing isn't possible from here. It is opened at the device; over the network only in debug mode, see debug.py."""
 import asyncio, json, os, re, time
 from pathlib import Path
-import debug
+import debug, nearby
 from i18n import Err, t
 from nowplaying import clean
 
@@ -13,6 +13,10 @@ REQUESTS = Path(os.environ.get("PISURROUND_REQUESTS", "/run/pisurround-control")
 WINDOW = 125                     # pairing closes after two minutes, see tools/pisurround-pair
 GAP = 2                          # a pause this short, between two tracks, isn't a stop
 SETTLE = 3                       # "next source" on the remote control may just pass by on Bluetooth
+GAP_NEAR = 15                    # ask an absent device this often whether it is in range
+GAP_MUSIC = 60                   # while something plays: asking takes time on the radio that Wi-Fi and Bluetooth share
+RETRY = 60                       # after an error of the chip
+MISSES = 2                       # so many times without an answer means gone
 SWITCH = .5                      # until the player has changed over
 SURE = 5                         # after so many seconds, sound without a player (a game) counts as music. A notification is shorter
 FRESH = SURE + 3                 # only a start this recent makes the engine switch to Bluetooth
@@ -47,10 +51,12 @@ class Bluetooth:
         self.sound = -99                                                 # when the routed one was playing last
         self.began, self.last = {}, {}                                   # id -> since when it plays, and when that was seen last
         self.reply, self.asked = None, -99; self.note = None; self.seen = None; self.complained = False
+        self.near, self.probed = {}, {}                                  # id -> misses in a row, and when it was asked last
+        self.failed = [0, ""]                                            # how many connections failed, and the name of the last one
 
-    # --- What the other parts need: every connected device is a source ----
+    # --- What the other parts need: every device that is connected or in range is a source ----
     def sources(self):
-        return [{"id": i, "name": self.devices[i]["name"], "active": i in self.began} for i in self.connected()]
+        return [{"id": i, "name": self.devices[i]["name"], "active": i in self.began, **({"near": True} if i in self.near else {})} for i, d in self.devices.items() if d["audio"] and (d["connected"] or i in self.near)]
     def current(self):
         """The device you are hearing, or None while another source plays."""
         return self.routed if self.c.status.get("source") == "bluetooth" else None
@@ -101,6 +107,8 @@ class Bluetooth:
         await self.announce()
     def take(self, there, is_open, devices):
         now = self.clock(); new = [d for i, d in devices.items() if i not in self.devices]; was, self.open = self.open, is_open; self.there, self.devices = there, devices; on = self.connected()
+        self.near = {i: n for i, n in self.near.items() if i in devices and not devices[i]["connected"]}
+        for i in on: self.probed.pop(i, None)                                                   # once it leaves, ask soon
         for i in on:
             if devices[i]["playing"]: self.began.setdefault(i, now); self.last[i] = now
         for i in list(self.began):
@@ -129,6 +137,43 @@ class Bluetooth:
             except OSError as e: print("Bluetooth:", e.strerror)
             await asyncio.sleep(1 if self.open or self.connected() or self.there and self.c.clients else 3)
 
+    # --- Who is in range? --------------------------------------------------
+    async def probe(self):
+        """Asks one absent device. Never while a phone plays, pairs or connects: that comes first on the radio. -> did it ask?"""
+        if not self.there or self.open or self.busy or self.began: return False
+        now = self.clock(); gap = GAP_MUSIC if self.c.status.get("active") else GAP_NEAR
+        due = [i for i, d in self.devices.items() if d["audio"] and not d["connected"] and now - self.probed.get(i, -999) >= gap]
+        if not due: return False
+        i = min(due, key=lambda i: self.probed.get(i, -999)); d = self.devices[i]; self.probed[i] = now
+        answer = await nearby.ask(int(re.search(r"hci(\d+)", d["path"])[1]), d["mac"])
+        if i not in self.devices or self.devices[i]["connected"] or i in self.busy: return True
+        if answer: self.near[i] = 0
+        elif answer is False and i in self.near:
+            self.near[i] += 1
+            if self.near[i] >= MISSES: del self.near[i]
+        await self.announce(); return True
+    async def scan(self):
+        told = None
+        while True:
+            t = time.monotonic()
+            try: await self.probe()
+            except (OSError, AttributeError) as e:         # the chip restarts, or this system can't do it
+                if str(e) != told: told = str(e); print("Bluetooth: can't look for devices in range:", e)
+                await asyncio.sleep(RETRY); continue
+            await asyncio.sleep(max(1, (time.monotonic() - t) * (4 if self.c.status.get("active") else 1)))         # leave the radio alone in between
+    def chosen(self, settle=0):
+        """Somebody picked a source. Only now is a device in range really connected."""
+        i = self.c.cfg["source"]
+        if i in self.near: self.later(self.reach(i, settle))
+    async def reach(self, i, settle):
+        await asyncio.sleep(settle)
+        if self.c.cfg["source"] != i or i not in self.near or i in self.busy: return
+        try: await self.web({"op": "connect", "id": i})
+        except (ValueError, OSError):
+            self.near.pop(i, None); self.probed[i] = self.clock(); self.failed = [self.failed[0] + 1, self.devices[i]["name"] if i in self.devices else ""]; m = self.c.front.menu
+            if m.pick == i and m.view in ("off", "home", "volume"): m.note = (self.failed[1], t("note.bt_failed")); m.wake("note", 8)       # it was picked with the knob
+            await self.announce()                          # it leaves the list, so the selection falls back as if it had gone
+
     # --- Bluetooth is picked, but nobody is connected ----------------------
     def invite(self):
         """Opens pairing. Only for somebody at the device, or in debug mode: the callers check that. -> has it been asked for?"""
@@ -139,9 +184,9 @@ class Bluetooth:
     # --- The page ---------------------------------------------------------
     def state(self, i):
         d = self.devices[i]
-        return "busy" if i in self.busy else "off" if not d["connected"] else "connected" if i not in self.began else "playing" if i == self.current() else "silent"
+        return "busy" if i in self.busy else "near" if i in self.near else "off" if not d["connected"] else "connected" if i not in self.began else "playing" if i == self.current() else "silent"
     def public(self):
-        return {"name": self.there, "open": self.open, "debug": debug.on(), "devices": [{"id": i, "name": d["name"], "icon": d["icon"], "state": self.state(i)} for i, d in self.devices.items()]} if self.there else None
+        return {"name": self.there, "open": self.open, "debug": debug.on(), "failed": self.failed, "devices": [{"id": i, "name": d["name"], "icon": d["icon"], "state": self.state(i)} for i, d in self.devices.items()]} if self.there else None
     async def web(self, d):
         """The web interface has no password. So it can tidy up what was paired at the device, but never let anybody new in."""
         op, i = d.get("op"), d.get("id")

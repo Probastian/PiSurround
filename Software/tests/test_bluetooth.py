@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 S = Path(__file__).resolve().parent.parent; sys.path.insert(0, str(S/"control")); sys.dont_write_bytecode = True
-import bluetooth as b, front, pisurround_control as pc
+import bluetooth as b, front, nearby, pisurround_control as pc
 
 def tool(name): l = importlib.machinery.SourceFileLoader(name.replace("-", "_"), str(S/"tools"/name)); m = importlib.util.module_from_spec(importlib.util.spec_from_loader(l.name, l)); l.exec_module(m); return m
 A, B, C = "AA:00:00:00:00:01", "AA:00:00:00:00:02", "AA:00:00:00:00:03"; HCI = "/org/bluez/hci0"
@@ -221,6 +221,73 @@ def test_picking_bluetooth_over_the_network_only_switches(rig, monkeypatch):
 def test_nobody_came(rig):
     async def go(): w = Whole(rig); w.tv = True; await w.step(2); await rig.pick("bluetooth"); await w.step(599); assert w.heard() == "bluetooth"; await w.step(3); assert not rig.c.select.held and w.heard() == "tv"
     run(go)
+
+# --- In range, but not connected ---------------------------------------------
+@pytest.fixture
+def air(rig, monkeypatch):
+    rig.air = set(); rig.asked = []; rig.c.status = {"source": "tv", "active": False, "playing": []}; rig.answer = lambda mac: mac in rig.air
+    async def ask(adapter, mac): assert adapter == 0; rig.asked.append(mac); return rig.answer(mac)
+    monkeypatch.setattr(nearby, "ask", ask); rig.list = lambda: [s["id"] for s in rig.c.sources()][3:]
+    async def look(s=1):
+        for _ in range(s): await rig.step(); await rig.bt.probe()
+    async def done(): await asyncio.gather(*rig.bt.jobs)
+    rig.look = look; rig.done = done; return rig
+def test_a_paired_phone_in_range_is_a_source_without_a_connection(air):
+    async def go():
+        air.add(A, "Adam", on=False); air.add(B, "Zoe", on=False); air.add(C, "Keys", on=False, audio=False); await air.look(3); assert air.list() == ["bluetooth"] and set(air.asked) == {A, B}
+        air.air = {A}; await air.look(20); assert air.list() == [ident(A), "bluetooth"] and not air.calls and not air.dev[A]["on"] and [d["state"] for d in air.bt.public()["devices"]] == ["near", "off", "off"]
+        assert not next(s for s in air.c.sources() if s["id"] == ident(A))["active"] and set(air.c.sources()[3]) == {"id", "kind", "name", "active"}
+        air.asked.clear(); await air.look(60); assert 6 <= len(air.asked) <= 10; air.air = set(); await air.look(17); assert ident(A) in air.list(); await air.look(17); assert air.list() == ["bluetooth"]          # one miss is no proof
+    run(go)
+def test_only_picking_it_connects(air):
+    async def go():
+        air.add(A, "Adam", on=False); air.air = {A}; await air.look(2); await air.pick("tv"); await air.look(40); await air.pick(None); await air.done(); assert not air.calls
+        await air.pick(ident(A)); assert air.c.cfg["source"] == ident(A) and air.c.select.held; await air.done(); assert [x[2] for x in air.calls] == ["Connect"] and air.dev[A]["on"]
+        await air.look(); assert air.list() == [ident(A)] and air.routed() == A and air.c.cfg["source"] == ident(A) and air.c.select.held; air.asked.clear(); await air.look(40); assert not air.asked           # connected: no need to ask
+    run(go)
+def test_a_failed_connection_falls_back(air):
+    async def go():
+        air.add(A, "Adam", on=False); air.air = {A}; air.refuse = {"Connect"}; await air.look(2); m = air.c.front.menu; await m.turn(-2); assert m.pick == ident(A); await m.press(); await air.done()
+        assert air.c.cfg["source"] == "tv" and not air.c.select.held and air.list() == ["bluetooth"] and air.bt.failed == [1, "Adam"] and air.bt.public()["failed"] == [1, "Adam"] and m.view == "note" and m.note[0] == "Adam" and not air.bt.busy
+        await air.look(20); assert air.list() == [ident(A), "bluetooth"]
+    run(go)
+def test_passing_by_does_not_connect(air, monkeypatch):
+    monkeypatch.setattr(pc, "SETTLE", .05)
+    async def go():
+        air.add(A, "Adam", on=False); air.air = {A}; await air.look(2); await air.pick("spotify"); await air.c.action("next_source"); assert air.c.cfg["source"] == ident(A); await air.c.action("next_source"); assert air.c.cfg["source"] == "bluetooth"; await air.done(); assert not air.calls
+        await air.pick("spotify"); await air.c.action("next_source"); await air.done(); assert air.dev[A]["on"]
+    run(go)
+def test_the_radio_is_left_alone(air):
+    async def go():
+        air.add(A, "A", on=False); air.add(B, "B"); await air.step(); air.play(B); await air.look(100); assert not air.asked; air.stop(B); air.open = True; await air.look(30); assert not air.asked
+        air.open = False; air.c.status = {"source": "tv", "active": True, "playing": ["tv"]}; await air.look(121); assert 2 <= len(air.asked) <= 3; air.up = False; air.asked.clear(); await air.look(100); assert not air.asked
+    run(go)
+def test_no_clear_answer_changes_nothing(air):
+    async def go(): air.add(A, "A", on=False); air.air = {A}; await air.look(2); air.answer = lambda mac: None; await air.look(100); assert air.list() == [ident(A), "bluetooth"]
+    run(go)
+def test_an_error_of_the_chip_does_not_end_the_search(air, monkeypatch, capsys):
+    monkeypatch.setattr(b, "RETRY", .01); monkeypatch.setattr(b, "GAP_NEAR", 0)
+    async def go():
+        air.add(A, "A", on=False); air.air = {A}; await air.step(); bad = [1, 2, 3]
+        def answer(mac):
+            if bad: bad.pop(); raise OSError(100, "Network is down")
+            return True
+        air.answer = answer; k = asyncio.ensure_future(air.bt.scan())
+        for _ in range(200):
+            if ident(A) in air.list(): break
+            await asyncio.sleep(.01)
+        k.cancel(); assert ident(A) in air.list() and capsys.readouterr().out.count("Network is down") == 1
+    run(go)
+def test_the_bluetooth_button_prefers_who_is_connected(air):
+    async def go():
+        air.add(A, "A", on=False); air.air = {A}; await air.look(2); await air.c.action("source_bluetooth", here=True); await air.done(); assert air.c.cfg["source"] == "bluetooth" and asked(air) and not air.calls
+        air.add(B, "B"); await air.look(); assert air.list() == [ident(A), ident(B)] and air.c.cfg["source"] == ident(B); await air.pick("tv"); await air.c.action("source_bluetooth", here=True); await air.done(); assert air.c.cfg["source"] == ident(B) and not air.calls and not asked(air)
+    run(go)
+def test_the_question_to_the_phone():
+    c = nearby.command(A); assert c == bytes.fromhex("0119040a" "0100000000aa" "02000000"); v = nearby.verdict; me, other = c[4:10], nearby.command(B)[4:10]
+    done = lambda status, who: b"\x04\x07\xff" + bytes([status]) + who + b"Phone".ljust(248, b"\0")
+    assert v(done(0, me), A) is True and v(done(4, me), A) is False and v(done(0x0c, me), A) is None and v(done(0, other), A) == ""
+    assert v(bytes.fromhex("040f0400011904"), A) == "" and v(bytes.fromhex("040f040c011904"), A) is None and v(bytes.fromhex("040f040c010504"), A) == "" and v(b"", A) == ""
 
 # --- Over the network --------------------------------------------------------
 async def client(rig): cl = TestClient(TestServer(pc.make_app(rig.c, background=False))); await cl.start_server(); return cl
