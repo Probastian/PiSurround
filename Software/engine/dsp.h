@@ -2,7 +2,7 @@
 #pragma once
 #include "iec61937.h"
 #define MAXDELAY 16384    // 340 ms: speaker distance plus lip sync
-#define NEQ 8
+#define NEQ 10
 #define NCORR 4         // room correction from the measurement, separate from the equalizer
 typedef enum { UP_STEREO = 0, UP_ALL, UP_MATRIX } upmix_mode;
 #define VOL_MAX_DB 12.f

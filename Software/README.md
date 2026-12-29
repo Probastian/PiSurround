@@ -125,7 +125,7 @@ the browser. Never forward its port on the router, and keep guests on the guest 
 | Bass, treble | tone controls for all speakers |
 | Loudness | raises bass and a little treble the quieter you listen |
 | Sound profiles | Movie, Gaming, Music, Party and Night, each with settings of its own. Change them, reset them, save your own |
-| Equalizer | 8 bands per speaker, also "everything below" and "everything above", compare without changes. Eight presets for a quick start, plus your own for all profiles |
+| Equalizer | ten sliders from 31 Hz to 16 kHz, for all speakers together or only some, compare without changes. Eight presets for a quick start, plus your own for all profiles |
 | Subwoofer | crossover, effects level, subsonic filter, polarity |
 | Room | distances and levels from the sketch, or [measured with the phone](docs/calibration.md) |
 | Sources | automatic switching, level per source, delay TV sound by up to 200 ms |

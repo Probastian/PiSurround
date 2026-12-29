@@ -37,7 +37,7 @@ def test_all_defaults_accepted_by_engine(engine, tmp_path):
         for name in c.cfg["profiles"]:
             c.cfg["profile"] = name; a = await c.engine.send(*c.commands()); assert a and all(x["ok"] for x in a), name
         st = (await c.engine.send("status"))[0]; assert st["out_open"] and st["tv_open"], st
-        for bad in ("volume 13", "volume nan", "gain XX 1", "eq FL 9 1 100 1 1", "crossover 10", "nonsense", "delay FL 500"):
+        for bad in ("volume 13", "volume nan", "gain XX 1", "eq FL 10 1 100 1 1", "crossover 10", "nonsense", "delay FL 500"):
             assert not (await c.engine.send(bad))[0]["ok"], bad
     asyncio.run(go())
 

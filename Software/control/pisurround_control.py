@@ -18,7 +18,7 @@ import presets
 from updates import Updates
 from version import VERSION, keep_config
 
-SCHEMA = 4                               # version of the configuration file, see upgrade()
+SCHEMA = 5                               # version of the configuration file, see upgrade()
 CONFIG = Path(os.environ.get("PISURROUND_CONFIG", "/var/lib/pisurround/config.json"))
 SOCKET = os.environ.get("PISURROUND_SOCKET", "/run/pisurround/engine.sock")
 CH = ["FL", "FR", "FC", "LFE", "RL", "RR"]
@@ -27,7 +27,7 @@ SOUND = 343.0
 START = os.environ.get("PISURROUND_START", "engine.start")   # next to the configuration: commands that let the engine play correctly before the control service is up
 STEPS = ("language", "name", "wifi", "card", "speakers", "room", "measure", "levels", "tv", "remote", "done")
 MAX_DB = 12                              # highest ceiling for the volume, VOL_MAX_DB in dsp.h. Above 0 the limiter holds back loud passages
-NEQ = 8                                  # EQ bands per speaker, as in dsp.h
+NEQ = 10                                 # EQ bands per speaker, as in dsp.h
 
 def profile(**k):
     p = dict(upmix="matrix", crossover=150, lfe=10, center=.7, surround=.7,
@@ -69,6 +69,8 @@ def upgrade(c):
         auto = c.get("source", "auto") == "auto"; c = {**c, "auto_source": auto, "source": "tv" if auto else c["source"], "schema": 3}
     if c["schema"] < 4:                                   # the built-in profiles got better settings. Whoever changed one keeps it as it is
         old = first_profiles(); c = {**c, "schema": 4, "profiles": {k: copy.deepcopy(DEFAULT["profiles"][k]) if k in old and {**profile(), **p} == old[k] else p for k, p in c.get("profiles", DEFAULT["profiles"]).items()}}
+    if c["schema"] < 5:                                   # the equalizer has sliders now. Loaded presets move along, curves of your own stay as they are
+        c = {**c, "schema": 5, "profiles": {k: presets.renew(p) for k, p in c.get("profiles", DEFAULT["profiles"]).items()}}
     return c
 def english(c):
     """Up to version 1.4 everything was German and the built-in profiles had German names. Nothing is lost: names are mapped, your own profiles stay."""
