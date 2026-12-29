@@ -10,7 +10,7 @@ Phone, Home Assistant, knobs, IR ────► control (Python) ────�
 ```
 
 **Status:** decoder, switching, clock matching, sound controls, web API and interface are tested on a PC with real Dolby and DTS streams.
-On a real Pi 3B with a CM6206 card, setup, web updates and sound over AirPlay work. **Not confirmed on real hardware yet:** TV input, rear speakers, Spotify,
+On a real Pi 3B with a CM6206 card, setup, web updates and sound over AirPlay work, on all six speakers. **Not confirmed on real hardware yet:** TV input, Spotify,
 display, knobs and IR. The Home Assistant integration ran against a real Home Assistant, but not yet with a Pi on the network.
 
 ## Getting started
@@ -124,7 +124,8 @@ the browser. Never forward its port on the router, and keep guests on the guest 
 | Boost voices | speech range of the center, up to +9 dB |
 | Bass, treble | tone controls for all speakers |
 | Loudness | raises bass and a little treble the quieter you listen |
-| Equalizer | 8 bands per speaker, also "everything below" and "everything above", compare without changes |
+| Sound profiles | Movie, Gaming, Music, Party and Night, each with settings of its own. Change them, reset them, save your own |
+| Equalizer | 8 bands per speaker, also "everything below" and "everything above", compare without changes. Eight presets for a quick start, plus your own for all profiles |
 | Subwoofer | crossover, effects level, subsonic filter, polarity |
 | Room | distances and levels from the sketch, or [measured with the phone](docs/calibration.md) |
 | Sources | automatic switching, level per source, delay TV sound by up to 200 ms |
@@ -167,7 +168,7 @@ In MQTT, the select "Source" has no option `auto` any more, use the switch.
 A Dolby stream played as normal sound is full-scale noise. Against that:
 - muted until 170 ms have passed that are certainly not a bitstream
 - muted at once if it looks like noise; if the start of a block is missing, up to 2.7 ms can get through
-- volume ceiling (-10 dB), limiter and quiet start
+- volume ceiling (-10 dB unless you raise it, at most +12 dB), limiter and quiet start
 
 ## Displays
 

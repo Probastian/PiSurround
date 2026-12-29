@@ -24,8 +24,8 @@ int main(int c, char **v) {
     }
     full = !strcmp(v[1], "full"); FILE *fi = fopen(v[2], "rb"); fo = fopen(v[3], "wb"); if (!fi || !fo) return 2;
     double ppm = c > 4 ? atof(v[4]) : 0; asrc_init(&q, 192); d = iec_new(cb, NULL);
-    static dsp_state s; dsp_params p; dsp_defaults(&p); p.volume_db = p.max_db = 0; p.xover_hz = 0; p.lfe_db = 0; if (c > 5) p.upmix = atoi(v[5]);
-    dsp_init(&s, &p); s.vol = 1;
+    static dsp_state s; dsp_params p; dsp_defaults(&p); p.volume_db = p.max_db = 0; p.xover_hz = 0; p.lfe_db = 0; if (c > 5) p.upmix = atoi(v[5]); if (c > 6) p.volume_db = p.max_db = atof(v[6]);
+    dsp_init(&s, &p); s.vol = powf(10, p.volume_db / 20);
     int16_t in[2*1024]; float a[NCH*1024], o[NCH*1024]; unsigned char m[1024]; double need = 0; int last = -1; long pos = 0; size_t n;
     while ((n = fread(in, 4, period, fi)) > 0) {
         iec_feed(d, in, n); pos += n;

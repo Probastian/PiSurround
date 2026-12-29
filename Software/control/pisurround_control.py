@@ -14,10 +14,11 @@ from netclient import Net, WEB, own_host
 from nowplaying import NowPlaying
 from sources import KINDS, RETURN, Sources, labels
 from spotify import Spotify
+import presets
 from updates import Updates
 from version import VERSION, keep_config
 
-SCHEMA = 3                               # version of the configuration file, see upgrade()
+SCHEMA = 4                               # version of the configuration file, see upgrade()
 CONFIG = Path(os.environ.get("PISURROUND_CONFIG", "/var/lib/pisurround/config.json"))
 SOCKET = os.environ.get("PISURROUND_SOCKET", "/run/pisurround/engine.sock")
 CH = ["FL", "FR", "FC", "LFE", "RL", "RR"]
@@ -25,6 +26,7 @@ ACTIONS = ["volume_up", "volume_down", "mute", "next_source", "next_profile", "n
 SOUND = 343.0
 START = os.environ.get("PISURROUND_START", "engine.start")   # next to the configuration: commands that let the engine play correctly before the control service is up
 STEPS = ("language", "name", "wifi", "card", "speakers", "room", "measure", "levels", "tv", "remote", "done")
+MAX_DB = 12                              # highest ceiling for the volume, VOL_MAX_DB in dsp.h. Above 0 the limiter holds back loud passages
 NEQ = 8                                  # EQ bands per speaker, as in dsp.h
 
 def profile(**k):
@@ -33,15 +35,21 @@ def profile(**k):
              gains={c: 0 for c in CH}, eq={c: [] for c in CH})
     p.update(k); return p
 
+def gains(**k): return {**{c: 0 for c in CH}, **k}
+def first_profiles():
+    """The built-in profiles up to version 3.2."""
+    return {"movie": profile(), "gaming": profile(surround=.9, center=.5), "music": profile(upmix="stereo", lfe=0), "party": profile(upmix="all", lfe=4), "night": profile(lfe=0, center=.9, night=2, dialog=3, gains=gains(FC=3, LFE=-8))}
+
 DEFAULT = {
     "name": "PiSurround", "volume": 25, "max_db": -10, "mute": False, "source": "tv", "auto_source": True, "auto_return": 10, "profile": "movie", "language": i18n.DEFAULT, "schema": SCHEMA,
     "profiles": {
-        "movie": profile(),
-        "gaming": profile(surround=.9, center=.5),
-        "music": profile(upmix="stereo", lfe=0),
-        "party": profile(upmix="all", lfe=4),
-        "night": profile(lfe=0, center=.9, night=2, dialog=3, gains={"FL": 0, "FR": 0, "FC": 3, "LFE": -8, "RL": 0, "RR": 0}),
+        "movie": profile(dialog=2, bass=1),                                                       # voices stay clear next to effects
+        "gaming": profile(surround=1, center=.5, dialog=1, bass=1, treble=2, gains=gains(RL=2, RR=2)),  # hear where something comes from
+        "music": profile(upmix="stereo", lfe=0, bass=1, treble=1, loudness=True),                 # as recorded, full even when quiet
+        "party": profile(upmix="all", lfe=4, bass=4, treble=2),                                   # the same everywhere in the room
+        "night": profile(lfe=0, center=.9, night=2, dialog=4, bass=-3, gains=gains(FC=3, LFE=-8)),      # understandable, without bass for the neighbours
     },
+    "eq_presets": {},                     # your own, see presets.py
     "room": {"width": 4.5, "depth": 4.0, "listener": [2.25, 2.6], "level_compensation": True,
              "speakers": {"FL": [1.0, .4], "FR": [3.5, .4], "FC": [2.25, .35], "LFE": [.5, .4], "RL": [.8, 3.6], "RR": [3.7, 3.6]}},
     "calibration": None,                  # result of the measurement with the phone, see calibration.py. The drawing stays untouched
@@ -59,6 +67,8 @@ def upgrade(c):
     if c.get("schema", 1) < 2: c = english(c)
     if c.get("schema", 1) < 3:                            # "auto" was a source. Whoever had chosen a fixed one keeps it
         auto = c.get("source", "auto") == "auto"; c = {**c, "auto_source": auto, "source": "tv" if auto else c["source"], "schema": 3}
+    if c["schema"] < 4:                                   # the built-in profiles got better settings. Whoever changed one keeps it as it is
+        old = first_profiles(); c = {**c, "schema": 4, "profiles": {k: copy.deepcopy(DEFAULT["profiles"][k]) if k in old and {**profile(), **p} == old[k] else p for k, p in c.get("profiles", DEFAULT["profiles"]).items()}}
     return c
 def english(c):
     """Up to version 1.4 everything was German and the built-in profiles had German names. Nothing is lost: names are mapped, your own profiles stay."""
@@ -234,7 +244,7 @@ class Control:
 
     def public(self):
         c = copy.deepcopy(self.cfg); c["mqtt"]["password"] = bool(c["mqtt"]["password"])
-        return {"id": c.pop("id"), "version": VERSION, "languages": i18n.names(), "config": c, "alignment": tuned(c), "measure": self.measuring.public(), "sources": self.sources(), "status": self.select.status(), "online": self.online,
+        return {"id": c.pop("id"), "version": VERSION, "languages": i18n.names(), "config": c, "eq_presets": presets.EQ, "changed": c["profile"] in DEFAULT["profiles"] and c["profiles"][c["profile"]] != DEFAULT["profiles"][c["profile"]], "alignment": tuned(c), "measure": self.measuring.public(), "sources": self.sources(), "status": self.select.status(), "online": self.online,
                 "learn": self.learn, "test": self.test, "track": self.now.current(), "compare": self.compare, "bypass": self.bypass, "actions": ACTIONS, "net": self.net.public(), "update": self.update.public(), "bluetooth": self.bt.public(), "spotify": self.spotify.public(), "debug": debug.on(),
                 "homeassistant": {"integration": any(v == "homeassistant" for v in self.quiet.values()), "mqtt": bool(self.mqtt and self.mqtt.up)}}
     async def _send(self, group, msg):
@@ -267,7 +277,7 @@ class Control:
         n = copy.deepcopy(self.cfg)
         for k, v in d.items():
             if k == "volume": n[k] = num(v, 0, 100)
-            elif k == "max_db": n[k] = num(v, -40, 0)
+            elif k == "max_db": n[k] = num(v, -40, MAX_DB)
             elif k == "mute":
                 if not isinstance(v, bool): raise Err("error.value", field="mute")
                 n[k] = v
@@ -297,6 +307,13 @@ class Control:
                 v = self.find_profile(n, v)
                 if len(n["profiles"]) < 2: raise Err("error.last_profile")
                 del n["profiles"][v]; n["profile"] = n["profile"] if n["profile"] != v else next(iter(n["profiles"]))
+            elif k == "reset_profile":
+                v = self.find_profile(n, v)
+                if v not in DEFAULT["profiles"]: raise Err("error.profile")
+                n["profiles"][v] = copy.deepcopy(DEFAULT["profiles"][v])
+            elif k == "save_eq": presets.save(n, v)
+            elif k == "load_eq": presets.load(n, v)
+            elif k == "delete_eq": presets.delete(n, v)
             elif k == "room":
                 r = n["room"]; r.update({a: b for a, b in v.items() if a != "speakers"}); r["speakers"].update(v.get("speakers", {}))
                 if set(r) != set(DEFAULT["room"]): raise Err("error.value", field="room")
@@ -343,8 +360,9 @@ class Control:
     @staticmethod
     def find_profile(cfg, v):
         """Built-in profiles also answer to their translated names, so automations with "Night" or "Nacht" work."""
+        if not isinstance(v, str): raise Err("error.profile")
         if v in cfg["profiles"]: return v
-        if isinstance(v, str) and (k := builtin(v)) in cfg["profiles"]: return k
+        if (k := builtin(v)) in cfg["profiles"]: return k
         raise Err("error.profile")
 
     async def rename(self):

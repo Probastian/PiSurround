@@ -5,9 +5,11 @@
 #define NEQ 8
 #define NCORR 4         // room correction from the measurement, separate from the equalizer
 typedef enum { UP_STEREO = 0, UP_ALL, UP_MATRIX } upmix_mode;
+#define VOL_MAX_DB 12.f
 typedef struct { int on; float f, g, q; int type; } eq_band;   // type: 0 bell, 1 low shelf, 2 high shelf
 typedef struct {
-    float volume_db, max_db; int mute; int upmix;
+    float volume_db, max_db;   // max_db may be above 0 (up to VOL_MAX_DB): quiet sources get louder, the limiter catches the rest
+    int mute; int upmix;
     float gain_db[NCH]; float delay_ms[NCH]; int polarity[NCH];
     float xover_hz;            // 0 = bass management off
     float lfe_db; float center_level, surround_level;

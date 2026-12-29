@@ -103,3 +103,8 @@ def test_tv_input_that_keeps_failing(tmp_path):
         assert a["tv_error"] and a["tv_xruns"] >= 20 and a["tv_lost"] == b["tv_lost"] == 0 and 1 <= b["tv_xruns"] - a["tv_xruns"] <= 6 and b["out_open"]
     finally: p.terminate(); err = p.communicate(timeout=5)[1]
     assert err.count("Input tin:") == 1
+
+@pytest.mark.parametrize("amp,peak", [(.1, .398), (.9, .95)])
+def test_volume_above_0_db_never_clips(tmp_path, amp, peak):
+    """+12 dB makes quiet sound four times as large, and the limiter holds everything else below full scale."""
+    x, _, _ = run(tmp_path, "full", pcm(3, amp=amp), 0, 0, 12); a = np.abs(x[SR:]); assert a[:, 0].max() == pytest.approx(peak, rel=.02) and a.max() <= .951

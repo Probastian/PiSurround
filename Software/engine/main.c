@@ -225,8 +225,8 @@ static int command(char *line, char *rep, size_t cap, int who) {
         atomic_fetch_or(&restarted, 1 << s); return snprintf(rep, cap, "{\"ok\":true}\n");
     }
     pthread_mutex_lock(&plock); dsp_params p = params; int ok = 1, c, b, n2;
-    if (!strcmp(k, "volume") && sscanf(line, "%*s %f", &v) == 1 && in(v, -90, 0)) p.volume_db = v;
-    else if (!strcmp(k, "maxvolume") && sscanf(line, "%*s %f", &v) == 1 && in(v, -60, 0)) p.max_db = v;
+    if (!strcmp(k, "volume") && sscanf(line, "%*s %f", &v) == 1 && in(v, -90, VOL_MAX_DB)) p.volume_db = v;
+    else if (!strcmp(k, "maxvolume") && sscanf(line, "%*s %f", &v) == 1 && in(v, -60, VOL_MAX_DB)) p.max_db = v;
     else if (!strcmp(k, "mute") && sscanf(line, "%*s %d", &n) == 1) p.mute = !!n;
     else if (!strcmp(k, "upmix") && sscanf(line, "%*s %23s", a) == 1) {
         if (!strcmp(a,"stereo")) p.upmix = UP_STEREO; else if (!strcmp(a,"all")) p.upmix = UP_ALL; else if (!strcmp(a,"matrix")) p.upmix = UP_MATRIX; else ok = 0; }

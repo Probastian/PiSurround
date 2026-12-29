@@ -37,7 +37,7 @@ def test_all_defaults_accepted_by_engine(engine, tmp_path):
         for name in c.cfg["profiles"]:
             c.cfg["profile"] = name; a = await c.engine.send(*c.commands()); assert a and all(x["ok"] for x in a), name
         st = (await c.engine.send("status"))[0]; assert st["out_open"] and st["tv_open"], st
-        for bad in ("volume 5", "volume nan", "gain XX 1", "eq FL 9 1 100 1 1", "crossover 10", "nonsense", "delay FL 500"):
+        for bad in ("volume 13", "volume nan", "gain XX 1", "eq FL 9 1 100 1 1", "crossover 10", "nonsense", "delay FL 500"):
             assert not (await c.engine.send(bad))[0]["ok"], bad
     asyncio.run(go())
 
@@ -176,3 +176,11 @@ def test_mqtt_names_are_translated_but_ids_are_not(tmp_path):
     import i18n
     m = pc.Mqtt.__new__(pc.Mqtt); m.c = pc.Control(tmp_path/"c.json", "x"); a = m.entities(); i18n.use("de"); b = m.entities()
     assert a.keys() == b.keys() and a[("number", "volume")]["name"] == "Volume" and b[("number", "volume")]["name"] == "Lautstärke" and a[("select", "profile")]["options"] == b[("select", "profile")]["options"]
+
+def test_ceiling_above_0_db(engine, tmp_path):
+    async def go():
+        c = pc.Control(tmp_path/"c.json", engine[0]); c.save = lambda: None; await c.patch({"max_db": 12, "volume": 100})
+        assert "maxvolume 12" in c.commands() and "volume 12.0" in c.commands() and all(a.get("ok") for a in await c.engine.send("maxvolume 12", "volume 12"))
+        assert not (await c.engine.send("maxvolume 12.5"))[0].get("ok") and "volume -18.0" in c.commands(start=True)
+        with pytest.raises(ValueError): await c.patch({"max_db": 12.5})
+    asyncio.run(go())

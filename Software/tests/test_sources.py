@@ -164,7 +164,7 @@ def test_menu(tmp_path):
 def test_old_settings_are_migrated(tmp_path, old, auto, source):
     for schema in ({"schema": 2, "language": "en"}, {}):
         (tmp_path/"c.json").write_text(json.dumps({"volume": 20, **schema, **old})); c = pc.Control(tmp_path/"c.json", "x").cfg
-        assert (c["auto_source"], c["source"], c["auto_return"], c["schema"], c["volume"]) == (auto, source, 10, 3, 20)
+        assert (c["auto_source"], c["source"], c["auto_return"], c["schema"], c["volume"]) == (auto, source, 10, pc.SCHEMA, 20)
 def test_damaged_settings_and_devices_that_are_gone(tmp_path):
     for bad in ({"source": A["id"]}, {"source": "auto"}, {"source": 5}, {"auto_source": "yes"}, {"auto_return": 0}, {"auto_return": "x"}):
         (tmp_path/"c.json").write_text(json.dumps({"schema": 3, **bad})); c = pc.Control(tmp_path/"c.json", "x"); assert c.cfg["source"] == "tv" and c.cfg["auto_source"] is True and c.cfg["auto_return"] == 10 and not c.select.held

@@ -19,6 +19,7 @@ TAP = {
     "distance": ["button.dist .chip", ".edit .chip", "button.dist", "[data-dist]"],
     "test": ["t:speakers.test_for", "t:speakers.test", "#setup [data-k=FL]"],
     "eq_point": [".hm-graph button:nth-of-type(2)", "#setup [data-band]", "#setup [class*=eq] [role=slider]", "#setup svg [tabindex]", "#setup svg circle[class]"],
+    "eq_preset": [".hm-presets [data-k=lively]"],
     "learn": ["t:remote.learn_for", "t:remote.learn", "#setup [data-a=volume_up]"],
     "wifi": [".wl:not([disabled])", "#setup [data-ssid]", "text:Home"],
     "connect": ["dialog[open] .main", "#setup form .main", "t:wifi.connect"],
@@ -43,11 +44,11 @@ STEPS = {"language": L("Sprache", "Language"), "name": L("Name", "Name"), "wifi"
          "levels": L("Lautstärke", "Levels"), "tv": L("Fernseher", "TV"), "remote": L("Fernbedienung", "Remote"), "done": L("Fertig", "Done")}
 # section -> rows of frames, from left to right
 BOARD = {"wizard": [["w-" + k for k in STEPS]], "home": [["home", "settings"], ["home-held", "home-devices", "home-pairing", "home-near", "home-connecting"]],
-         "sound": [["room", "room-selected", "room-far", "speakers", "speakers-playing"], ["sound", "sources", "equalizer", "equalizer-point"]],
+         "sound": [["room", "room-selected", "room-far", "speakers", "speakers-playing"], ["sound", "sources", "equalizer", "equalizer-point", "equalizer-preset"]],
          "measure": [["calibration", "m-warning", "m-page", "m-playing", "m-result", "m-applied"]],
          "device": [["network", "wifi-password", "wifi-switching", "wifi-wrong"], ["bluetooth", "bluetooth-forget", "bluetooth-open", "bluetooth-debug"], ["spotify", "spotify-confirm", "spotify-loading", "spotify-pick", "spotify-ready", "spotify-remove"], ["updates", "updates-on", "updates-offer", "updates-confirm", "updates-installing"], ["remote", "remote-learning", "display", "homeassistant", "device"], ["debug", "debug-reset"]]}
 NAMES = {"spotify": "Spotify", "spotify-confirm": L("Bestätigen", "Confirm"), "spotify-loading": L("Lädt", "Loading"), "spotify-pick": L("In der App wählen", "Pick in the app"), "spotify-ready": L("Bereit", "Ready"), "spotify-remove": L("Entfernen", "Remove"), **{"w-" + k: v for k, v in STEPS.items()}, "home": L("Start", "Home"), "settings": L("Einstellungen", "Settings"), "home-held": L("Quelle selbst gewählt", "Source picked by hand"), "home-devices": L("Mehrere Bluetooth-Geräte", "Several Bluetooth devices"), "home-near": L("In der Nähe", "In range"), "home-connecting": L("Verbindet", "Connecting"), "home-pairing": L("Bluetooth gewählt, kein Gerät", "Bluetooth picked, no device"), "room": L("Raum", "Room"), "room-selected": L("Box gewählt", "Speaker selected"), "room-far": L("Zu weit weg", "Too far"),
-         "speakers": L("Boxen", "Speakers"), "speakers-playing": L("Testton läuft", "Test tone"), "sound": L("Klang", "Sound"), "sources": L("Quellen", "Sources"), "equalizer": "Equalizer", "equalizer-point": L("Punkt gewählt", "Point selected"),
+         "speakers": L("Boxen", "Speakers"), "speakers-playing": L("Testton läuft", "Test tone"), "sound": L("Klang", "Sound"), "sources": L("Quellen", "Sources"), "equalizer": "Equalizer", "equalizer-point": L("Punkt gewählt", "Point selected"), "equalizer-preset": L("Preset geladen", "Preset loaded"),
          "calibration": L("Beginn", "Start"), "m-warning": L("Hinweis", "Warning"), "m-page": L("Messseite", "Measuring page"), "m-playing": L("Messung läuft", "Playing"), "m-result": L("Ergebnis", "Result"), "m-applied": L("Übernommen", "Applied"),
          "network": L("WLAN", "Wi-Fi"), "wifi-password": L("Passwort", "Password"), "wifi-switching": L("Verbindet", "Switching"), "wifi-wrong": L("Falsches Passwort", "Wrong password"), "bluetooth": "Bluetooth", "bluetooth-forget": L("Vergessen", "Forget"), "bluetooth-open": L("Koppeln offen", "Pairing open"), "bluetooth-debug": L("Debugmodus", "Debug mode"), "updates": L("Updates aus", "Updates off"), "updates-on": L("Updates an", "Updates on"),
          "updates-offer": L("Neue Version", "New version"), "updates-confirm": L("Bestätigen", "Confirm"), "updates-installing": L("Wird installiert", "Installing"), "remote": L("Fernbedienung", "Remote"), "remote-learning": L("Taste lernen", "Learning"),
@@ -165,7 +166,10 @@ async def main_flow(s):
     if not await s.until(lambda m: m["test"], .6): warn("speakers: the tap started no test tone"); s.post("/api/test", {"channel": "FL"})
     await asyncio.sleep(.5); await s.shot("speakers-playing"); s.post("/api/test", {"channel": "off"})
     for k in ("sound", "sources"): await s.open(k); await s.shot(k)
-    await s.open("equalizer"); await s.shot("equalizer", {"equalizer-point": "eq_point"}); await s.tap("eq_point", "equalizer"); await s.shot("equalizer-point")
+    await s.open("equalizer"); await s.shot("equalizer", {"equalizer-point": "eq_point"}); await s.tap("eq_point", "equalizer"); await s.shot("equalizer-point", {"equalizer-preset": "eq_preset"})
+    await s.tap("eq_preset", "equalizer-point"); await s.tap("dialog_ok", "equalizer-point")
+    if not await s.until(lambda m: m["config"]["profiles"][m["config"]["profile"]]["eq"]["LFE"], 2): warn("equalizer-preset: the tap loaded nothing")
+    s.post("/api/set", {"save_eq": "Evening 2"}); await asyncio.sleep(.3); await s.shot("equalizer-preset")
     # --- device
     await s.open("network"); await asyncio.sleep(.5); await s.shot("network", {"wifi-password": "wifi"}); await s.tap("wifi", "network"); pw = s.p.locator("input[type=password]:visible").first
     try: await pw.fill("wrong-password")
@@ -202,7 +206,8 @@ async def main_flow(s):
     await s.open("remote"); await s.shot("remote", {"remote-learning": "learn"}); await s.tap("learn", "remote")
     if not await s.until(lambda m: m["learn"], .6): warn("remote: the tap started no learning"); s.post("/api/learn", {"action": "volume_up"}); await asyncio.sleep(.3)
     await s.shot("remote-learning"); s.post("/api/learn", {"action": None})
-    for k in ("display", "homeassistant", "device"): await s.open(k); await s.shot(k)
+    for k in ("display", "homeassistant"): await s.open(k); await s.shot(k)
+    s.post("/api/set", {"max_db": 12}); await asyncio.sleep(.3); await s.open("device"); await s.shot("device"); s.post("/api/set", {"max_db": -10})
     for d in s.state()["bluetooth"]["devices"]:
         if d["state"] != "off": s.post("/api/bluetooth", {"op": "disconnect", "id": d["id"]})
     if not await s.until(lambda m: any(x["id"] == "bluetooth" for x in m["sources"]), 5): warn("home-pairing: the devices are still there")
