@@ -3,18 +3,20 @@ import asyncio, json, os, socket, subprocess, sys
 import pytest
 HERE = os.path.dirname(__file__); sys.path.insert(0, os.path.join(HERE, "..", "control"))
 import pisurround_control as pc, front, nowplaying as np
+from test_control import until
 
 def ctl(tmp, src): c = pc.Control(tmp/"c.json", str(tmp/"no.sock")); c.online = True; c.status = {"out_open": True, "source": src, "active": True}; return c
-def test_airplay_and_spotify_over_udp(tmp_path):
+def test_airplay_and_spotify_over_udp(tmp_path, monkeypatch):
+    monkeypatch.setattr(np, "PORT", 0)                     # any free port: 5555 belongs to whichever control service runs first
     async def go():
-        c = ctl(tmp_path, "airplay"); t = asyncio.create_task(c.now.run()); await asyncio.sleep(.1); s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        def send(*p): [s.sendto(x, ("127.0.0.1", np.PORT)) for x in p]
-        send(b"ssncmdst", b"coreasar" + "Björk".encode(), b"coreminmJ\xc3\xb3ga\x00\n", b"coreasalHomogenic"); await asyncio.sleep(.1); assert c.now.current() is None   # only show it once complete
-        send(b"ssncmden"); await asyncio.sleep(.1); assert c.now.current() == {"title": "Jóga", "artist": "Björk", "album": "Homogenic"} == c.public()["track"]
+        c = ctl(tmp_path, "airplay"); t = asyncio.create_task(c.now.run()); assert await until(lambda: c.now.tr); port = c.now.tr.get_extra_info("sockname")[1]; s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        def send(*p): [s.sendto(x, ("127.0.0.1", port)) for x in p]
+        send(b"ssncmdst", b"coreasar" + "Björk".encode(), b"coreminmJ\xc3\xb3ga\x00\n", b"coreasalHomogenic"); assert await until(lambda: len(c.now.air or ()) == 3); assert c.now.current() is None   # only show it once complete
+        send(b"ssncmden"); await until(c.now.current); assert c.now.current() == {"title": "Jóga", "artist": "Björk", "album": "Homogenic"} == c.public()["track"]
         assert c.front.menu.scene() == ("off",); await c.front.menu.press(); assert c.front.menu.scene()[:3] == ("track", "Jóga", "Björk")
-        send(b"", b"x", b"{broken", b"[]", b"ssncpend"); await asyncio.sleep(.1); assert c.now.current() is None
-        env = {"PATH": os.environ["PATH"], "PLAYER_EVENT": "track_changed", "NAME": "Song", "ARTISTS": "One\nTwo", "ALBUM": "LP"}
-        await (await asyncio.create_subprocess_exec(sys.executable, os.path.join(HERE, "../tools/pisurround-spotify-event"), env=env)).wait(); await asyncio.sleep(.1)
+        send(b"", b"x", b"{broken", b"[]", b"ssncpend"); assert await until(lambda: c.now.current() is None)
+        env = {"PATH": os.environ["PATH"], "PLAYER_EVENT": "track_changed", "NAME": "Song", "ARTISTS": "One\nTwo", "ALBUM": "LP", "PISURROUND_META_PORT": str(port)}
+        await (await asyncio.create_subprocess_exec(sys.executable, os.path.join(HERE, "../tools/pisurround-spotify-event"), env=env)).wait(); assert await until(lambda: c.now.tracks.get("spotify"))
         assert c.now.current() is None; c.status["source"] = "spotify"; assert c.now.current() == {"title": "Song", "artist": "One, Two", "album": "LP"}
         c.status["active"] = False; assert c.now.current() is None; t.cancel(); await asyncio.gather(t, return_exceptions=True)
     asyncio.run(go())

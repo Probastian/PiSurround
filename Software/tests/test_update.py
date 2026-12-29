@@ -192,7 +192,7 @@ def test_health_check_against_the_real_services(tmp_path):
         async with TestServer(pc.make_app(c, background=False)) as srv: assert await loop.run_in_executor(None, slot.healthy, tmp_path, srv.port) == "net"
     try:
         for _ in range(60):
-            if os.path.exists(s): break
+            if slot.healthy(tmp_path) != "engine": break         # the file is there a little before the engine listens
             time.sleep(.05)
         asyncio.run(go())
     finally: p.terminate(); p.wait(5)

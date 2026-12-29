@@ -1,18 +1,35 @@
 """Starts the real engine with ALSA dummies and controls it through the real HTTP API."""
-import asyncio, os, subprocess, sys, json
+import asyncio, inspect, os, socket, subprocess, sys, json, time
 import pytest
 HERE = os.path.dirname(__file__); sys.path.insert(0, os.path.join(HERE, "..", "control"))
 import pisurround_control as pc
 from aiohttp.test_utils import TestClient, TestServer
 
+async def until(f, limit=5):
+    """Waits until f() is true, for at most limit seconds. Returns its last answer."""
+    end = time.monotonic() + limit
+    while True:
+        r = f(); r = await r if inspect.isawaitable(r) else r
+        if r or time.monotonic() > end: return r
+        await asyncio.sleep(.02)
+def ready(path, limit=10):
+    """The socket answers before the sound card is open, and until then the engine rightly refuses to measure."""
+    end = time.monotonic() + limit; st = None
+    while time.monotonic() < end:
+        try:
+            with socket.socket(socket.AF_UNIX) as s:
+                s.settimeout(2); s.connect(path); s.sendall(b"status\n"); st = json.loads(s.makefile().readline())
+            if st["out_open"] and st["tv_open"]: return
+        except (OSError, ValueError): pass
+        time.sleep(.02)
+    raise AssertionError(f"engine not ready: {st}")
+
 @pytest.fixture
 def engine(tmp_path):
     s = str(tmp_path/"e.sock"); p = subprocess.Popen([os.path.join(HERE, "../engine/pisurroundd"), "-i", "null", "-a", "null", "-s", "null", "-b", "null", "-o", "null", "-S", s], env={**os.environ, "PISURROUND_DRY": "1"})
-    for _ in range(50):
-        if os.path.exists(s): break
-        import time; time.sleep(.05)
-    yield s, p
-    p.terminate(); assert p.wait(5) == 0
+    try: ready(s); yield s, p
+    finally: p.terminate(); code = p.wait(5)
+    assert code == 0
 
 def test_all_defaults_accepted_by_engine(engine, tmp_path):
     async def go():
@@ -28,7 +45,7 @@ def test_http(engine, tmp_path):
     async def go():
         c = pc.Control(tmp_path/"c.json", engine[0])
         async with TestClient(TestServer(pc.make_app(c))) as cl:
-            await asyncio.sleep(.4); s = await (await cl.get("/api/state")).json(); assert s["online"]
+            await until(lambda: c.online); s = await (await cl.get("/api/state")).json(); assert s["online"]
             assert (await cl.post("/api/set", json={"volume": 50, "profile": "night", "sound": {"lfe": -3}})).status == 200
             st = (await c.engine.send("status"))[0]; assert st["volume_db"] == -35
             for bad in ({"volume": 101}, {"volume": "9"}, {"source": "x"}, {"sound": {"gains": {"FL": 99}}}, {"sound": {"eq": {"FL": [{"f": 1, "g": 1, "q": 1}]}}}, {"room": {"width": 0}}, {"nothing": 1}, {"profile": "gone"}, {"language": "xx"}):
@@ -129,15 +146,17 @@ def test_channel_map_and_start_file(engine, tmp_path):
     """Channel swap from the wizard, and the commands the engine starts with before the control service is up."""
     async def go():
         c = pc.Control(tmp_path/"c.json", engine[0]); assert c.cfg["setup"] == {"done": False, "step": "language"}; await c.push()
-        await c.patch({"map": [0, 1, 3, 2, 4, 5], "volume": 90, "setup": {"step": "speakers"}}); await asyncio.sleep(.1); assert (await c.engine.send("status"))[0]["map"] == [0, 1, 3, 2, 4, 5]
+        await c.patch({"map": [0, 1, 3, 2, 4, 5], "volume": 90, "setup": {"step": "speakers"}})
+        async def swapped(): return (await c.engine.send("status"))[0]["map"] == [0, 1, 3, 2, 4, 5]
+        assert await until(swapped)
         for bad in ({"map": [0, 1, 2, 3, 4, 4]}, {"map": [0, 1]}, {"map": [True, 0, 2, 3, 4, 5]}, {"map": "x"}, {"setup": {"step": "x"}}, {"setup": {"done": 1}}):
             with pytest.raises(ValueError): await c.patch(bad)
         assert not (await c.engine.send("map 0,1,2,3,4,4"))[0]["ok"]; await c.set_compare(True); c.write()
     asyncio.run(go()); f = tmp_path/"engine.start"; t = f.read_text(); assert "volume -40.0\n" in t and "eqoff 0" in t
     s = str(tmp_path/"f.sock"); p = subprocess.Popen([os.path.join(HERE, "../engine/pisurroundd"), "-i", "null", "-a", "null", "-s", "null", "-b", "null", "-o", "null", "-S", s, "-f", str(f)], env={**os.environ, "PISURROUND_DRY": "1"}, stderr=subprocess.PIPE, text=True)
     async def look():
-        await asyncio.sleep(.6); st = (await pc.Engine(s).send("status"))[0]; assert st["volume_db"] == -40 and st["map"] == [0, 1, 3, 2, 4, 5]
-    try: asyncio.run(look())
+        st = (await pc.Engine(s).send("status"))[0]; assert st["volume_db"] == -40 and st["map"] == [0, 1, 3, 2, 4, 5]
+    try: ready(s); asyncio.run(look())
     finally: p.terminate(); assert "not understood" not in p.communicate()[1]
 
 def test_existing_installation_skips_wizard(tmp_path):

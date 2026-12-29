@@ -143,7 +143,6 @@ static void *play_thread(void *arg) {
     (void)arg; rt(70);
     static float in[NCH*1024], tmp[NCH*1024], out[NCH*1024]; static unsigned char mu[1024], tmu[1024]; static int16_t pcm[NCH*1024];
     unsigned rnd = 1; int cur = 0; float fade = 1; int next = 0, said = 0;
-    dsp_init(&dsp, &params);
     while (!quit_) {
         snd_pcm_t *h = NULL; int e = setup(&h, out_dev, SND_PCM_STREAM_PLAYBACK, NCH, period, nperiods);
         if (e < 0) { if (e != said) fprintf(stderr, "Output %s: %s\n", out_dev, snd_strerror(e)); said = e; out_open = 0; retry_wait(); continue; }
@@ -287,7 +286,7 @@ int main(int argc, char **argv) {
     signal(SIGINT, on_sig); signal(SIGTERM, on_sig); signal(SIGPIPE, SIG_IGN); signal(SIGXCPU, on_hang);
     mallopt(M_ARENA_MAX, 1); mallopt(M_TRIM_THRESHOLD, -1);
     if (mlockall(MCL_CURRENT | MCL_FUTURE)) fprintf(stderr, "Note: memory not locked\n");
-    dsp_defaults(&params); load_start();
+    dsp_defaults(&params); load_start(); dsp_init(&dsp, &params);   // before the socket answers: an all-zero state looks like a running measurement
     pthread_t t[NSRC], pt; pthread_attr_t at; pthread_attr_init(&at); pthread_attr_setstacksize(&at, 1 << 20);
     for (int i = 0; i < NSRC; i++) { src[i].id = i; asrc_init(&src[i].q, i ? 1024 : margin_pcm); }
     dec = iec_new(tv_frames, &src[0]);

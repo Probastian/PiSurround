@@ -9,7 +9,7 @@ import calibration as cal
 import measuring, i18n
 import pisurround_control as pc
 from aiohttp.test_utils import TestClient, TestServer
-from test_control import engine
+from test_control import engine, until
 cal.TOOL = os.environ["PISURROUND_ANALYZE"]
 
 @pytest.fixture(scope="module")
@@ -80,12 +80,15 @@ def test_signal_protects_ears_and_speakers(signal):
 def test_engine_stops_when_the_connection_breaks(engine):
     async def go():
         a, b = pc.Engine(engine[0]), pc.Engine(engine[0])
+        async def state(): return (await b.send("measure"))[0]
+        async def sounding(): r = await state(); return r["channel"] and r
+        async def silent(): return not (await state())["running"]
         for bad in ("measure start 0", "measure start -5", "measure start nan", "measure x", "corr FL 0 1 60 3 2", "corr FL 9 1 60 -3 2"): assert not (await a.send(bad))[0]["ok"], bad
         assert (await a.send("corr LFE 0 1 52 -6 3", "corroff 1", "corroff 0"))[2]["ok"]
         r = (await a.send("measure start -40"))[0]; assert r["ok"] and r["running"] and not (await b.send("measure start -40"))[0]["ok"]
-        await asyncio.sleep(2.6); r = (await b.send("measure"))[0]; assert r["running"] and r["channel"] == "FL"
-        a.w.close(); await asyncio.sleep(.5); assert not (await b.send("measure"))[0]["running"]
-        await b.send("measure start -40"); await b.send("measure stop"); await asyncio.sleep(.3); assert not (await b.send("measure"))[0]["running"]
+        r = await until(sounding, 10); assert r and r["running"] and r["channel"] == "FL"
+        a.w.close(); assert await until(silent, 2)
+        await b.send("measure start -40"); await b.send("measure stop"); assert await until(silent, 2)
     asyncio.run(go())
 
 def test_web(engine, tmp_path, signal, monkeypatch):
