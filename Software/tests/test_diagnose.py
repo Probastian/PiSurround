@@ -93,10 +93,10 @@ def test_debug_mode_stays_visible_if_the_card_cannot_be_changed(tmp_path, monkey
 def test_only_off_can_be_asked_for():
     with pytest.raises(SystemExit): d.main("on")
     u = S/"image/root/etc/systemd/system"; t = (u/"pisurround-debug-off.service").read_text(); assert "ExecStart=/usr/local/lib/pisurround/diagnose off\n" in t and "CapabilityBoundingSet=CAP_DAC_OVERRIDE\n" in t
-    assert "PathExists=/run/pisurround-control/debug-off\n" in (u/"pisurround-debug-off.path").read_text() and "try,debug-off}.path" in (S/"image/build.sh").read_text()
+    assert "PathExists=/run/pisurround-control/debug-off\n" in (u/"pisurround-debug-off.path").read_text() and "try,debug-off,spotify-apply}.path" in (S/"image/build.sh").read_text()
 
 def test_first_partition_starts_on_a_pi_3():
     line = next(l for l in (S/"image/build.sh").read_text().splitlines() if '"$P1/"' in l); assert all(f in line for f in ("bootcode.bin", "start.elf", "fixup.dat"))
 def test_part_of_the_image():
-    b = (S/"image/build.sh").read_text(); assert "net slot update diagnose;" in b and "trial,diagnose}.service" in b and f"ljust({d.SIZE}," in b
+    b = (S/"image/build.sh").read_text(); assert "net slot update diagnose soloist spotify;" in b and "trial,diagnose}.service" in b and f"ljust({d.SIZE}," in b
     u = (S/"image/root/etc/systemd/system/pisurround-diagnose.service").read_text(); assert "CapabilityBoundingSet=CAP_DAC_OVERRIDE\n" in u and "NoNewPrivileges=yes" in u

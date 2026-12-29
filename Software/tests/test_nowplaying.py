@@ -1,4 +1,4 @@
-"""Titles: real packet formats of Shairport Sync, librespot and BlueZ."""
+"""Titles: real packet formats of Shairport Sync and BlueZ."""
 import asyncio, json, os, socket, subprocess, sys
 import pytest
 HERE = os.path.dirname(__file__); sys.path.insert(0, os.path.join(HERE, "..", "control"))
@@ -6,7 +6,7 @@ import pisurround_control as pc, front, nowplaying as np
 from test_control import until
 
 def ctl(tmp, src): c = pc.Control(tmp/"c.json", str(tmp/"no.sock")); c.online = True; c.status = {"out_open": True, "source": src, "active": True}; return c
-def test_airplay_and_spotify_over_udp(tmp_path, monkeypatch):
+def test_airplay_over_udp(tmp_path, monkeypatch):
     monkeypatch.setattr(np, "PORT", 0)                     # any free port: 5555 belongs to whichever control service runs first
     async def go():
         c = ctl(tmp_path, "airplay"); t = asyncio.create_task(c.now.run()); assert await until(lambda: c.now.tr); port = c.now.tr.get_extra_info("sockname")[1]; s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -15,8 +15,8 @@ def test_airplay_and_spotify_over_udp(tmp_path, monkeypatch):
         send(b"ssncmden"); await until(c.now.current); assert c.now.current() == {"title": "Jóga", "artist": "Björk", "album": "Homogenic"} == c.public()["track"]
         assert c.front.menu.scene() == ("off",); await c.front.menu.press(); assert c.front.menu.scene()[:3] == ("track", "Jóga", "Björk")
         send(b"", b"x", b"{broken", b"[]", b"ssncpend"); assert await until(lambda: c.now.current() is None)
-        env = {"PATH": os.environ["PATH"], "PLAYER_EVENT": "track_changed", "NAME": "Song", "ARTISTS": "One\nTwo", "ALBUM": "LP", "PISURROUND_META_PORT": str(port)}
-        await (await asyncio.create_subprocess_exec(sys.executable, os.path.join(HERE, "../tools/pisurround-spotify-event"), env=env)).wait(); assert await until(lambda: c.now.tracks.get("spotify"))
+        send(json.dumps({"PLAYER_EVENT": "track_changed", "NAME": "Forged"}).encode()); await asyncio.sleep(.05); assert "spotify" not in {k for k, v in c.now.tracks.items() if v}      # Spotify comes another way
+        c.now.put("spotify", {"title": "Song", "artist": "One, Two", "album": "LP"})
         assert c.now.current() is None; c.status["source"] = "spotify"; assert c.now.current() == {"title": "Song", "artist": "One, Two", "album": "LP"}
         c.status["active"] = False; assert c.now.current() is None; t.cancel(); await asyncio.gather(t, return_exceptions=True)
     asyncio.run(go())

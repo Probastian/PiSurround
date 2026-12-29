@@ -51,7 +51,7 @@ jobs:
         if: steps.previous.outputs.build == 'yes'
         id: month
         run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
-      # Packages, kernel and librespot. New every month (security updates) and whenever build.sh changes
+      # Packages, kernel and FFmpeg. New every month (security updates) and whenever build.sh changes
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: steps.previous.outputs.build == 'yes'
         with:

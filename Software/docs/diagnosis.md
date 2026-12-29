@@ -46,7 +46,7 @@ For a closer look there is SSH, with your public key in a file `authorized_keys`
 ## Security
 
 - **Debug mode can't be turned on over the network.** Only a file on the card does it, so you need the card in your hands. Whoever has that can read the settings anyway. The web interface doesn't offer the report, because it has no password.
-- **While it is on, anybody in your network counts as somebody at the device.** They can pair phones, allow updates, install an older version with known flaws, shut down and erase all settings. Paired phones and allowed updates stay after debug mode is off. Only use it in a network you trust, switch it off afterwards, and check the paired devices and the update settings.
+- **While it is on, anybody in your network counts as somebody at the device.** They can pair phones, set up Spotify, allow updates, install an older version with known flaws, shut down and erase all settings. Paired phones and allowed updates stay after debug mode is off. Only use it in a network you trust, switch it off afterwards, and check the paired devices and the update settings.
 - **Updates still need a valid signature.** Debug mode only replaces the press on the knob.
 - **The web interface can't create the permission.** The service with root rights reads the card and leaves a note in `/run/pisurround-debug`. The web interface can read it, but not create or change it, and looks again at every request. It can only ask for one thing: to switch off. Then `pisurround-debug-off.service` deletes `debug.txt` and, once that is certain, the note.
 - **Off by default.** Without `debug.txt`, nothing is written to the card or shown on HDMI, and whatever weakens the protection has to be confirmed at the device. The light only shows the state.

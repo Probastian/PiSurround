@@ -20,15 +20,18 @@ class Updates(Net):
     def hello(self): pass
     def changed(self, old): pass
     def public(self):
-        q = self.question; base = {"managed": bool(self.state), "version": VERSION, "confirm": {"what": q["what"], "code": q["code"]} if q else None}
+        q = self.question; base = {"managed": bool(self.state), "version": VERSION, "confirm": {"what": q["what"], "code": q["code"]} if q and q["what"] in WHAT else None}
         return {**base, **self.state} if self.state else base
+    async def withdraw(self, what):
+        """The question on the display isn't needed any more."""
+        if self.question and self.question["what"] == what: self.question = None; self.c.front.menu.sleep(); await self.c.broadcast()
     def display(self): return self.c.front.dev is not None
 
     # --- Confirmation at the device ---------------------------------------
     async def confirm(self, what, action):
         """The web interface has no password. So whatever weakens the protection needs somebody standing in front of the device,
         or a file on the card: updates.txt for one hour, debug.txt until it is switched off."""
-        if self.state.get("allowed") or debug.on(): await action(); return {"done": True}
+        if (self.state or {}).get("allowed") or debug.on(): await action(); return {"done": True}
         if not self.display(): raise Err("update.error.no_display")
         if self.clock() < self.locked: raise Err("update.error.locked")
         if self.question: raise Err("update.error.asking")
@@ -68,7 +71,7 @@ class Updates(Net):
             if on and not self.state[next(iter(args))]: return await self.confirm(op, go)
             await go(); return {}
         if op == "cancel":
-            if self.question: self.question = None; self.c.front.menu.sleep(); await self.c.broadcast()
+            if self.question: await self.withdraw(self.question["what"] if self.question["what"] in WHAT else None)
             await self.request("cancel"); return {}
         if not self.state["enabled"]: raise Err("update.error.disabled")
         if op == "check": await self.request("check", timeout=120); return {}

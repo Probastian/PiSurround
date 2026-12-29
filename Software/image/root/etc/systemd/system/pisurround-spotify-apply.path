@@ -1,0 +1,6 @@
+[Unit]
+Description=Waits for: Spotify set up, renewed or removed
+[Path]
+PathExists=/run/pisurround-soloist/apply
+[Install]
+WantedBy=multi-user.target

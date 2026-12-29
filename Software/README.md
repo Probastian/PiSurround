@@ -70,7 +70,7 @@ SSH is off until a file `authorized_keys` with your public key is on the boot pa
 Write **Raspberry Pi OS Lite, 64-bit** with Wi-Fi and SSH, copy this folder to the Pi, then:
 
 ```
-./install.sh            # add --lang=de for German, --spotify for Spotify (uses a third-party package source)
+./install.sh            # add --lang=de for German
 sudo reboot
 ```
 
@@ -98,6 +98,7 @@ in the TV come on top. If nothing crackles, you can go faster with `-p 64`. If i
 - **Display:** completely off until you use a knob, off again after 8 seconds. With "On new song" it also lights up for 6 seconds with every new song
 - **Menu:** sound profile, night mode, voices, bass, treble, loudness, levels, TV delay, stereo spread, automatic source, test tones,
   Bluetooth pairing, display, language, network, info, shut down
+- **Spotify:** needs Premium and a free key of your own, only in the ready-made image: Settings > Spotify, see [docs/spotify.md](docs/spotify.md)
 - **Remote control:** teach it any infrared remote in the web interface
 - **Pair Bluetooth:** in the menu on the device or with `sudo pisurround-pair`, open for two minutes or until a phone is paired. Never over the network.
   Several phones can be connected, one is heard: [docs/bluetooth.md](docs/bluetooth.md)
@@ -110,7 +111,7 @@ in the TV come on top. If nothing crackles, you can go faster with `-p 64`. If i
 ## Web interface
 
 `http://<name>.local:8080`, made for the phone. The home page has source, sound profile and, fixed at the bottom, the volume.
-Everything else is under "Settings": room, measuring, speakers, sound profiles, sources, equalizer, remote control, display, Home Assistant, device, network and Bluetooth.
+Everything else is under "Settings": room, measuring, speakers, sound profiles, sources, equalizer, remote control, display, Home Assistant, device, network, Bluetooth and Spotify.
 
 **No password:** anyone on your Wi-Fi can use and change the device, also through the API. The check for other websites only protects
 the browser. Never forward its port on the router, and keep guests on the guest Wi-Fi.

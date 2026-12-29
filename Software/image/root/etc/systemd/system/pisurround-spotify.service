@@ -1,14 +1,52 @@
 [Unit]
-Description=Spotify Connect (librespot)
-After=pisurround-airplay.service
+Description=Spotify Connect (Soloist, made by Spotify)
+# Started by pisurround-spotify-apply.service, never at boot by itself
+ConditionPathExists=/run/pisurround-soloist/ready
 [Service]
-DynamicUser=yes
+User=pisurround-spotify
+Group=pisurround-spotify
 SupplementaryGroups=audio
 RuntimeDirectory=pisurround-spotify
+RuntimeDirectoryPreserve=yes
 Environment=NAME=PiSurround
 EnvironmentFile=-/data/net/name.env
-ExecStart=/usr/local/bin/librespot --quiet --name ${NAME} --device-type speaker --backend alsa --device pisurround_spotify --bitrate 320 --disable-audio-cache --disable-credential-cache --tmp /run/pisurround-spotify --onevent /usr/local/bin/pisurround-spotify-event
+# Read by systemd and shown to this service only
+LoadCredential=key:/data/soloist/key
+ExecStart=/usr/local/lib/pisurround/spotify
 Restart=always
 RestartSec=10
-[Install]
-WantedBy=multi-user.target
+# Expired: wait for the loader instead of trying forever
+RestartPreventExitStatus=10
+UMask=0022
+Nice=-5
+MemoryMax=320M
+TasksMax=200
+# Nobody can check what this program does. So it gets sound, network and its own folder, and nothing else
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/data/spotify
+TemporaryFileSystem=/data/spotify/cache:size=110M,mode=1777
+InaccessiblePaths=-/data/net -/data/pisurround -/data/ssh -/data/bluetooth -/data/update -/boot -/run/dbus -/run/pisurround -/run/pisurround-control -/run/pisurround-net -/run/pisurround-update -/run/pisurround-soloist
+ProtectHome=yes
+PrivateTmp=yes
+PrivateIPC=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+# The loopback card (index 10 in /etc/modprobe.d/pisurround.conf), not the real sound card
+DevicePolicy=closed
+DeviceAllow=/dev/snd/controlC10 rw
+DeviceAllow=/dev/snd/pcmC10D0p rw
+DeviceAllow=/dev/snd/timer rw

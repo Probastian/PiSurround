@@ -2,10 +2,10 @@
 # Installs on Raspberry Pi OS Lite (64-bit). Safe to run again.
 set -euo pipefail
 cd "$(dirname "$0")"; [ "$(id -u)" = 0 ] || exec sudo bash "$0" "$@"
-AIRPLAY=1; SPOTIFY=0; BT=1; STEPS=1; NAME=PiSurround; OLED=; UILANG=
-for a in "$@"; do case "$a" in --spotify) SPOTIFY=1;; --no-airplay) AIRPLAY=0;; --no-bluetooth) BT=0;; --encoder-steps=[124]) STEPS=${a#*=};; --name=*) NAME=${a#--name=};;
+AIRPLAY=1; BT=1; STEPS=1; NAME=PiSurround; OLED=; UILANG=
+for a in "$@"; do case "$a" in --spotify) echo "Spotify is only in the ready-made image, see docs/spotify.md"; exit 2;; --no-airplay) AIRPLAY=0;; --no-bluetooth) BT=0;; --encoder-steps=[124]) STEPS=${a#*=};; --name=*) NAME=${a#--name=};;
   --lang=en|--lang=de) UILANG=${a#--lang=};; --display=2.23) OLED=ssd1305;; --display=3.12) OLED=ssd1322;;
-  *) echo "Options: --lang=en|de --spotify --no-airplay --no-bluetooth --encoder-steps=2 --name=LivingRoom --display=3.12"; exit 2;; esac; done
+  *) echo "Options: --lang=en|de --no-airplay --no-bluetooth --encoder-steps=2 --name=LivingRoom --display=3.12"; exit 2;; esac; done
 [[ $NAME =~ ^[A-Za-z0-9\ _-]{1,30}$ ]] || { echo "Name: only letters, digits, spaces, - and _"; exit 2; }
 [ "$(uname -m)" = aarch64 ] || echo "Warning: made for 64-bit Raspberry Pi OS"
 bak() { [ -e "$1" ] && [ ! -e "$1.before-pisurround" ] && cp -a "$1" "$1.before-pisurround" || true; }
@@ -84,13 +84,6 @@ metadata = { enabled = "yes"; include_cover_art = "no"; socket_address = "127.0.
 EOF
   shairport-sync -V 2>/dev/null | grep -q metadata || echo "Note: this shairport-sync can't report titles, AirPlay itself still works"
   systemctl enable shairport-sync; systemctl restart shairport-sync || true
-fi
-if [ $SPOTIFY = 1 ]; then
-  # Third-party package source: raspotify (librespot as a service)
-  curl -fsSL https://dtcooper.github.io/raspotify/install.sh | sh
-  bak /etc/raspotify/conf; sed -i '/^LIBRESPOT_\(NAME\|BACKEND\|DEVICE\|BITRATE\|ONEVENT\)=/d' /etc/raspotify/conf
-  printf 'LIBRESPOT_NAME="%s"\nLIBRESPOT_BACKEND=alsa\nLIBRESPOT_DEVICE=pisurround_spotify\nLIBRESPOT_BITRATE=320\nLIBRESPOT_ONEVENT=/usr/local/bin/pisurround-spotify-event\n' "$NAME" >> /etc/raspotify/conf
-  systemctl enable raspotify; systemctl restart raspotify || true
 fi
 if [ $BT = 1 ]; then
   apt-get install -y bluez bluez-tools bluez-alsa-utils

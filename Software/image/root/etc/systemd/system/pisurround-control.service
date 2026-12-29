@@ -3,7 +3,7 @@ Description=PiSurround control (web, Home Assistant, knobs, IR)
 After=pisurround-data.service
 [Service]
 User=pisurround
-SupplementaryGroups=input spi gpio bluetooth pisurround-update
+SupplementaryGroups=input spi gpio bluetooth pisurround-update pisurround-soloist
 RuntimeDirectory=pisurround-control
 WorkingDirectory=/run/pisurround-control
 EnvironmentFile=/etc/default/pisurround

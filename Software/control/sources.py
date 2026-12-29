@@ -42,7 +42,8 @@ class Sources:
         play = self.playing(); one = lambda k: {"id": k, "kind": k, "name": None, "active": k in play}
         bt = [one("bluetooth")] if self.devices is None else [{"id": d["id"], "kind": "bluetooth", "name": d["name"], "active": bool(d["active"])} for d in self.devices]
         if self.devices and len(self.absent()) == len(self.devices): bt.append({**one("bluetooth"), "active": False})
-        return [*(one(k) for k in KINDS[:3]), *bt]
+        return [*(one(k) for k in KINDS[:3] if k != "spotify" or not self.no_spotify()), *bt]
+    def no_spotify(self): s = self.c.spotify.state; return bool(s) and not s["set"]          # there is a loader, but nobody has set it up
     def absent(self): return {d["id"] for d in self.devices or () if d.get("near")}
     def ids(self): return [s["id"] for s in self.list()]
     def active(self, id): return any(s["active"] for s in self.list() if s["id"] == id)

@@ -12,12 +12,12 @@ OUT=${OUT:-$PWD/PiSurround.img.xz}; [ "$(id -u)" = 0 ] || { echo "Please run as 
 mkdir -p "$CACHE"; rm -rf "${CACHE:?}"/bau.* "${CACHE:?}"/build.*   # leftovers of aborted runs
 W=$(mktemp -d -p "$CACHE" build.XXXX); trap 'c=$?; rm -rf "${W:?}"; [ $c = 0 ] || { echo "Aborted (error $c)."; for l in "$CACHE"/*.log; do [ -e "$l" ] && [ "$l" -nt "$CACHE/.start" ] && { echo "--- $l"; tail -n 15 "$l"; }; done; }; exit $c' EXIT; touch "$CACHE/.start"; say() { printf '%4ds  %s\n' $SECONDS "$*"; }
 
-# Pinned versions. Official sources only: Raspberry Pi (GitHub), Ubuntu, FFmpeg, librespot
+# Pinned versions. Official sources only: Raspberry Pi (GitHub), Ubuntu, FFmpeg
 MIRROR=http://ports.ubuntu.com/ubuntu-ports; SUITE=noble
 FW_TAG=1.20260915; KVER=6.18.50-v8+
 WIFI_REV=323b1ec66b69c7b8f0f5cfa47e282d085b2e129e; BT_REV=924fde7d1f0613d796e4512ac44ac33e4b91c4e3
-FFMPEG_TAG=n7.1.1; LIBRESPOT_TAG=v0.8.0; LIBRESPOT_REV=d36f9f1907e8cc9d68a93f8ebc6b627b1bf7267d
-PKG=systemd,systemd-sysv,udev,dbus,systemd-timesyncd,wpasupplicant,iw,avahi-daemon,shairport-sync,bluez,bluez-tools,bluez-alsa-utils,libasound2-plugin-bluez,alsa-utils,kmod,e2fsprogs,mount,python3-aiohttp,python3-evdev,python3-paho-mqtt,python3-pil,python3-luma.oled,python3-spidev,python3-rpi-lgpio,dropbear-bin,ca-certificates,tzdata,libsamplerate0,fonts-dejavu-core,openssl
+FFMPEG_TAG=n7.1.1
+PKG=systemd,systemd-sysv,udev,dbus,systemd-timesyncd,wpasupplicant,iw,avahi-daemon,shairport-sync,bluez,bluez-tools,bluez-alsa-utils,libasound2-plugin-bluez,alsa-utils,kmod,e2fsprogs,mount,python3-aiohttp,python3-evdev,python3-paho-mqtt,python3-pil,python3-luma.oled,python3-spidev,python3-rpi-lgpio,dropbear-bin,ca-certificates,tzdata,libsamplerate0,fonts-dejavu-core,openssl,pipewire,wireplumber,libatomic1
 
 VERSION=${PISURROUND_VERSION:-$(python3 "$S/release/release.py" dev)}; FINGERPRINT=${PISURROUND_FINGERPRINT:-}; REPOSITORY=${PISURROUND_REPO:-Probastian/PiSurround}
 [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+(-dev)?(\+[0-9A-Za-z.]+)?$ && $FINGERPRINT =~ ^([0-9a-f]{64})?$ && $REPOSITORY =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || { echo "Bad version, fingerprint or repository"; exit 2; }
@@ -62,21 +62,9 @@ if [ ! -d "$CACHE/av" ]; then
     --disable-programs --disable-doc --disable-avdevice --disable-avformat --disable-swscale --disable-avfilter --disable-swresample --disable-network --disable-debug --enable-decoder=ac3,eac3,dca --enable-static --disable-shared --enable-pic
     make -j"$(nproc)"; make install) >"$CACHE/ffmpeg.log" 2>&1; mv "$W/av" "$CACHE/av"
 fi
-if [ ! -e "$CACHE/librespot-$LIBRESPOT_TAG" ]; then
-  say "librespot (Spotify Connect) from source"; need rustc-1.89 cargo-1.89 clang cmake >/dev/null; B=$CACHE/librespot
-  [ -d "$B" ] || git -c advice.detachedHead=false clone -q --depth 1 --branch $LIBRESPOT_TAG https://github.com/librespot-org/librespot "$B" 2>/dev/null; [ "$(git -C "$B" rev-parse HEAD)" = $LIBRESPOT_REV ]
-  L=/usr/lib/rust-1.89/lib/rustlib/aarch64-unknown-linux-gnu
-  if [ ! -e $L ]; then [ -d "$CACHE/rust" ] || mmdebstrap --quiet --arch=arm64 --variant=extract --include=libstd-rust-1.89-dev "$SUITE" "$CACHE/rust" "${REPO[@]}" 2>/dev/null; ln -sfn "$CACHE/rust$L" $L; fi
-  printf '#!/bin/sh\nexec aarch64-linux-gnu-gcc --sysroot=%s "$@"\n' "$SYS" > "$CACHE/ccarm"; chmod +x "$CACHE/ccarm"
-  (export PATH=/usr/lib/rust-1.89/bin:$PATH CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=$CACHE/ccarm CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc PKG_CONFIG_ALLOW_CROSS=1 PKG_CONFIG_SYSROOT_DIR=$SYS \
-     PKG_CONFIG_LIBDIR=$SYS/usr/lib/aarch64-linux-gnu/pkgconfig:$SYS/usr/share/pkgconfig CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_STRIP=true CARGO_PROFILE_RELEASE_PANIC=abort
-   cd "$B"; cargo build --quiet --locked --release --target aarch64-unknown-linux-gnu --no-default-features --features rustls-tls-webpki-roots,alsa-backend,with-libmdns) >"$CACHE/librespot.log" 2>&1
-  cp "$B/target/aarch64-unknown-linux-gnu/release/librespot" "$CACHE/librespot-$LIBRESPOT_TAG"
-fi
-
-if [ ! -e "$CACHE/licenses/librespot" ]; then mkdir -p "$CACHE/licenses"; cp "$CACHE/ffmpeg/COPYING.LGPLv2.1" "$CACHE/licenses/ffmpeg"; cp "$CACHE/librespot/LICENSE" "$CACHE/licenses/librespot"; fi
+if [ ! -e "$CACHE/licenses/ffmpeg" ]; then mkdir -p "$CACHE/licenses"; cp "$CACHE/ffmpeg/COPYING.LGPLv2.1" "$CACHE/licenses/ffmpeg"; fi
 # In the release pipeline, only the results are worth keeping, not a gigabyte of sources and object files
-[ -z "${PISURROUND_SMALL_CACHE:-}" ] || rm -rf "${CACHE:?}/librespot" "${CACHE:?}/ffmpeg" "${CACHE:?}/rust"
+[ -z "${PISURROUND_SMALL_CACHE:-}" ] || rm -rf "${CACHE:?}/ffmpeg"
 
 # --- 2. Assemble the system --------------------------------------------------
 say "Unpacking the system"; R=$W/root; mkdir "$R"; tar -C "$R" --exclude='./dev/*' -xpf "$BASE"
@@ -102,9 +90,8 @@ say "Compiling the engine for the Pi"
 aarch64-linux-gnu-gcc --sysroot="$SYS" -mcpu=cortex-a53 -O3 -ffast-math -fno-finite-math-only -std=gnu11 -Wall -Wextra -Wno-misleading-indentation -I"$CACHE/av/include" -s \
   -o "$R/usr/local/bin/pisurroundd" "$S"/engine/{main,iec61937,asrc,dsp}.c -L"$CACHE/av/lib" -lavcodec -lavutil -lasound -lm -lpthread
 aarch64-linux-gnu-gcc --sysroot="$SYS" -mcpu=cortex-a53 -O3 -ffast-math -fno-finite-math-only -std=gnu11 -s -o "$R/usr/local/bin/pisurround-analyze" "$S/engine/analyze.c" -lm
-install -m755 "$CACHE/librespot-$LIBRESPOT_TAG" "$R/usr/local/bin/librespot"
-install -m755 "$S"/tools/pisurround-{bluetooth,cardtest,ir,mixer,pair,spotify-event} "$R/usr/local/bin/"
-cp -r --no-preserve=mode "$I/root/." "$R/"; for f in net slot update diagnose; do install -D -m755 "$I/pisurround-$f" "$R/usr/local/lib/pisurround/$f"; done; install -m644 "$I/updatefile.py" "$R/usr/local/lib/pisurround/"; chmod 755 "$R"/usr/local/lib/pisurround/{data,ssh}
+install -m755 "$S"/tools/pisurround-{bluetooth,cardtest,ir,mixer,pair} "$R/usr/local/bin/"
+cp -r --no-preserve=mode "$I/root/." "$R/"; for f in net slot update diagnose soloist spotify; do install -D -m755 "$I/pisurround-$f" "$R/usr/local/lib/pisurround/$f"; done; install -m644 "$I/updatefile.py" "$R/usr/local/lib/pisurround/"; chmod 755 "$R"/usr/local/lib/pisurround/{data,ssh}
 mkdir -p "$R"/opt/pisurround/control/{static,lang}; install -m644 "$S"/control/*.py "$R/opt/pisurround/control/"; install -m644 "$S"/control/static/* "$R/opt/pisurround/control/static/"; install -m644 "$S"/control/lang/*.json "$R/opt/pisurround/control/lang/"
 echo "$VERSION" > "$R/opt/pisurround/control/version.txt"; printf '{"version": "%s", "fingerprint": "%s", "repo": "%s"}\n' "$VERSION" "$FINGERPRINT" "$REPOSITORY" > "$R/etc/pisurround-release"
 # The keys this image trusts. Without one, updates can't be turned on
@@ -142,12 +129,13 @@ for b in 43430-sdio.raspberrypi,3-model-b 43455-sdio.raspberrypi,3-model-b-plus 
   cp -L "$src" "$F/brcm/brcmfmac$b.$e"; done; done
 cp "$X"/bluez-firmware/debian/firmware/broadcom/BCM43{430A1,45C0}.hcd "$F/brcm/"; L=$R/usr/share/doc/third-party-licenses; mkdir -p "$L"
 cp "$X/bluez-firmware/debian/firmware/broadcom/LICENSE.cypress" "$CACHE/fw/boot/LICENCE.broadcom" "$L/"; cp "$CACHE/licenses/ffmpeg" "$L/COPYING.LGPLv2.1"
-cp "$X/bluez-firmware/debian/copyright" "$L/bluez-firmware"; cp "$CACHE/licenses/librespot" "$L/librespot"; cp "$X/firmware-nonfree/debian/copyright" "$L/firmware-nonfree"
+cp "$X/bluez-firmware/debian/copyright" "$L/bluez-firmware"; cp "$X/firmware-nonfree/debian/copyright" "$L/firmware-nonfree"
 
 say "Configuring and slimming down"
 for g in spi gpio input bluetooth; do chroot "$R" getent group $g >/dev/null || chroot "$R" groupadd --system $g; done
 chroot "$R" id pisurround >/dev/null 2>&1 || chroot "$R" useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin pisurround
 chroot "$R" id pisurround-update >/dev/null 2>&1 || chroot "$R" useradd --system --user-group --home-dir /nonexistent --shell /usr/sbin/nologin pisurround-update
+for u in soloist spotify; do chroot "$R" id pisurround-$u >/dev/null 2>&1 || chroot "$R" useradd --system --user-group --home-dir /nonexistent --shell /usr/sbin/nologin pisurround-$u; done
 chroot "$R" usermod -p '*' -s /bin/bash root
 SD=$R/etc/systemd/system; rm -rf "${SD:?}"/*.wants "${SD:?}"/dbus-org.*; ln -sf /usr/lib/systemd/system/multi-user.target "$SD/default.target"
 # Everything an appliance doesn't need
@@ -157,7 +145,7 @@ MASK="getty.target getty-static.service console-getty.service systemd-logind.ser
  systemd-rfkill.socket systemd-rfkill.service systemd-initctl.socket proc-sys-fs-binfmt_misc.automount dev-hugepages.mount dev-mqueue.mount sys-fs-fuse-connections.mount sys-kernel-config.mount sys-kernel-debug.mount sys-kernel-tracing.mount ldconfig.service
  alsa-restore.service alsa-state.service systemd-tmpfiles-clean.timer cryptsetup.target integritysetup.target veritysetup.target wpa_supplicant.service shairport-sync.service e2scrub_reap.service systemd-networkd-persistent-storage.service"
 for u in $MASK; do ln -sf /dev/null "$SD/$u"; done
-systemctl --root="$R" enable --quiet pisurround-{data,engine,control,net,airplay,spotify,ssh,update,trial,diagnose}.service pisurround-{pair,poweroff,try,debug-off}.path systemd-networkd.service avahi-daemon.service bluetooth.service systemd-timesyncd.service
+systemctl --root="$R" enable --quiet pisurround-{data,engine,control,net,airplay,soloist,ssh,update,trial,diagnose}.service pisurround-{pair,poweroff,try,debug-off,spotify-apply}.path systemd-networkd.service avahi-daemon.service bluetooth.service systemd-timesyncd.service
 # Bluetooth without the detour through bluetooth.target
 rm -f "${SD:?}"/bluetooth.target.wants/* "${SD:?}"/sysinit.target.wants/systemd-timesyncd.service "${SD:?}"/sockets.target.wants/systemd-networkd.socket "${SD:?}"/network-online.target.wants/*
 for u in bluetooth bluealsa bluealsa-aplay systemd-timesyncd; do ln -sf /usr/lib/systemd/system/$u.service "$SD/multi-user.target.wants/"; done

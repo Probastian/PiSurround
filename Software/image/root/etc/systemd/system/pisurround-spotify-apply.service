@@ -1,0 +1,6 @@
+[Unit]
+Description=Start Soloist again, or stop it and delete its login
+[Service]
+Type=oneshot
+ExecStartPre=/usr/bin/rm -f /run/pisurround-soloist/apply
+ExecStart=/bin/sh -c 'if [ -e /run/pisurround-soloist/ready ]; then exec systemctl restart pisurround-spotify.service; fi; systemctl stop pisurround-spotify.service; exec find /data/spotify -xdev -mindepth 1 -delete'

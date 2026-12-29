@@ -19,7 +19,7 @@ fi
 mem=$(( $(docker info --format '{{.MemTotal}}') / 1048576 )); cpu=$(docker info --format '{{.NCPU}}'); arch=$(docker info --format '{{.Architecture}}')
 echo "Docker: $arch, $cpu cores, $mem MB memory"
 if [ "$mem" -lt $MIN ] && [ -z "${FORCE:-}" ]; then
-  echo "Not enough memory to build librespot. Docker Desktop: Settings > Resources, at least 6 GB. Colima: colima stop && colima start --cpu 6 --memory 8"
+  echo "Not enough memory to build the image. Docker Desktop: Settings > Resources, at least 6 GB. Colima: colima stop && colima start --cpu 6 --memory 8"
   echo "That also restarts your other containers. To build anyway: FORCE=1 $0"; exit 1
 fi
 case $arch in aarch64|arm64) p=linux/arm64;; *) p=linux/amd64;; esac

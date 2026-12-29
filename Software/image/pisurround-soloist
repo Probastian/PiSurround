@@ -1,0 +1,167 @@
+#!/usr/bin/python3 -Es
+"""Fetches Soloist, Spotify's own player, and keeps it fresh: every build stops working after 90 days, and it may not be part of our image.
+
+Runs as a user of its own without any root rights and never starts what it has loaded. That is done by pisurround-spotify, as yet another user that can't
+change the file here. Over a Unix socket it accepts only the requests in OPS from the control service. Concept: docs/spotify.md."""
+import asyncio, http.client, json, os, random, re, ssl, stat, tarfile, time
+from pathlib import Path
+
+RUN = Path(os.environ.get("PISURROUND_SOLOIST_RUN", "/run/pisurround-soloist")); DATA = Path(os.environ.get("PISURROUND_SOLOIST_DATA", "/data/soloist")); PLAYER = Path(os.environ.get("PISURROUND_SPOTIFY_RUN", "/run/pisurround-spotify"))
+HOST, FILE = "soloist-builds.spotifycdn.com", "/soloist_release_arm64.tar.gz"      # nothing else is ever contacted, and redirects aren't followed
+BIGGEST = 24 << 20               # the archive. Both the old and the new one have to fit on the settings partition
+UNPACKED = 80 << 20              # the program in memory
+LIFE = 90 * 86400
+AGAIN = 14 * 86400               # look for a newer build this often
+ARM64 = b"\xb7\x00"
+
+class Refused(ValueError): pass
+
+def store(path, text, mode):
+    """Written completely or not at all."""
+    t = path.with_name(path.name + ".tmp"); t.unlink(missing_ok=True)
+    with open(os.open(t, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode), "w") as f: f.write(text); f.flush(); os.fsync(f.fileno())
+    os.replace(t, path)
+
+class Web:
+    """HTTPS with normal certificate checks to exactly one server."""
+    def __init__(self): self.ctx = ssl.create_default_context(); self.ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    def open(self, since):
+        """-> response, or None if there is nothing newer"""
+        c = http.client.HTTPSConnection(HOST, timeout=30, context=self.ctx)
+        try: c.request("GET", FILE, headers={"User-Agent": "PiSurround", **({"If-Modified-Since": since} if since else {})}); r = c.getresponse()
+        except ssl.SSLCertVerificationError as e: c.close(); raise Refused("clock" if e.verify_code in (9, 10) else "certificate") from None       # not yet valid, expired
+        except (OSError, http.client.HTTPException): c.close(); raise Refused("offline") from None
+        if r.status == 304: c.close(); return None
+        if r.status != 200: c.close(); raise Refused("server")
+        r.hold = c; return r
+
+def check(path):
+    """Is that an archive with a program for this processor in it? Says nothing about whether it is harmless: that is what the walls around the player are for."""
+    try:
+        with tarfile.open(path, "r|gz") as t:
+            for n, m in enumerate(t):
+                if n > 50 or m.size > UNPACKED: break
+                if m.name != "soloist": continue
+                if not m.isreg(): break
+                f = t.extractfile(m); head = f.read(20); size = len(head)
+                while b := f.read(1 << 20): size += len(b)
+                if head[:5] == b"\x7fELF\x02" and head[18:20] == ARM64 and size == m.size: return
+                break
+    except (OSError, EOFError, tarfile.TarError, ValueError): pass
+    raise Refused("damaged")
+
+class Loader:
+    def __init__(self, web=None, clock=time.time):
+        self.web, self.clock = web or Web(), clock; self.clients = set(); self.job = None; self.last = None; self.phase = "idle"; self.percent = 0; self.error = None; self.waiting = False; self.fails = 0; self.next = 0
+        self.key, self.file = DATA / "key", DATA / "soloist.tar.gz"
+        try: self.log = {"checked": 0, "modified": "", **json.loads((DATA / "state.json").read_text())}
+        except (OSError, ValueError, TypeError): self.log = {"checked": 0, "modified": ""}
+    # --- What is known about the player: two small files it leaves behind ---
+    def build(self):
+        try: fd = os.open(PLAYER / "build", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)          # written by a program we don't trust: no link, no pipe that never ends
+        except OSError: return None
+        try: t = os.read(fd, 20).strip() if stat.S_ISREG(os.fstat(fd).st_mode) else b""
+        except OSError: return None
+        finally: os.close(fd)
+        return int(t) if re.fullmatch(rb"[12]\d{9}", t) else None
+    def expired(self): return (PLAYER / "expired").exists()
+    def state(self):
+        """Never contains the key, only whether there is one."""
+        b = self.build() if self.key.exists() else None
+        return {"set": self.key.exists(), "phase": self.phase, "percent": self.percent, "error": self.error, "until": b and b + LIFE, "waiting": self.waiting}
+    def publish(self):
+        s = self.state()
+        if s == self.last: return
+        self.last = s; m = (json.dumps({"state": s}) + "\n").encode()
+        for w in list(self.clients):
+            try: w.write(m)
+            except (OSError, RuntimeError): self.clients.discard(w)
+    def show(self, phase, percent=0): self.phase, self.percent = phase, percent; self.publish()
+    def go(self): self.waiting = False; (RUN / "ready").touch(); (RUN / "apply").touch(); self.publish()          # systemd waits for "apply" and starts the player anew
+
+    # --- Loading ------------------------------------------------------------
+    @staticmethod
+    async def off(f, *a): return await asyncio.get_running_loop().run_in_executor(None, f, *a)
+    async def fetch(self):
+        """-> is there something new?"""
+        r = await self.off(self.web.open, self.log["modified"] if self.file.exists() else "")
+        if r:
+            t = DATA / "new.tmp"
+            try:
+                n = r.headers.get("Content-Length", ""); done = 0
+                if not n.isdigit() or not 0 < int(n) <= BIGGEST: raise Refused("size")
+                with open(t, "wb") as f:
+                    while b := await self.off(r.read, 1 << 17):
+                        done += len(b)
+                        if done > int(n): raise Refused("size")
+                        await self.off(f.write, b); self.show("loading", min(95, done * 95 // int(n)))
+                    f.flush(); await self.off(os.fsync, f.fileno())
+                if done != int(n): raise Refused("offline")
+                await self.off(check, t); os.chmod(t, 0o644); os.replace(t, self.file)
+            finally: r.hold.close(); t.unlink(missing_ok=True)
+            self.log["modified"] = str(r.headers.get("Last-Modified", ""))[:64]
+        self.log["checked"] = int(self.clock()); store(DATA / "state.json", json.dumps(self.log), 0o600); return bool(r)
+    async def renew(self):
+        self.error = None; self.show("loading")
+        try:
+            new = await self.fetch(); self.fails = 0; self.next = self.clock() + AGAIN
+            if not (RUN / "ready").exists() or new and self.expired(): self.go()
+            elif self.expired(): self.error = "expired"; self.next = self.clock() + 6 * 3600 * random.uniform(.8, 1.2)       # nothing newer yet
+            elif new: self.waiting = True                         # don't cut off the music: the control service says when
+        except (Refused, OSError, http.client.HTTPException) as e:
+            if not isinstance(e, Refused): print("Failed:", type(e).__name__, e)
+            self.error = str(e) if isinstance(e, Refused) else "disk" if isinstance(e, OSError) and e.errno in (5, 13, 28, 30) else "offline"
+            self.fails += 1; self.next = self.clock() + min(86400, 60 * 4 ** (self.fails - 1)) * random.uniform(.8, 1.2)
+        finally: self.show("idle"); self.job = None
+    def start(self):
+        if not self.job: self.job = asyncio.ensure_future(self.renew())
+    def due(self):
+        c = self.clock()
+        if self.fails or self.expired() or not self.file.exists(): return c >= self.next or self.next - c > AGAIN * 1.5      # the clock may jump once it is set over the network
+        return abs(c - self.log["checked"]) > AGAIN
+    async def watch(self):
+        if self.key.exists() and self.file.exists(): self.go()
+        while True:
+            if self.key.exists() and not self.job and self.due(): self.start()
+            self.publish(); await asyncio.sleep(5)
+
+    # --- Requests -------------------------------------------------------------
+    async def op_setup(self, d):
+        k = d.get("key")
+        if not isinstance(k, str) or not re.fullmatch(r"[!-~]{8,4096}", k): raise Refused("invalid")
+        store(self.key, k + "\n", 0o600); self.fails = 0; self.next = 0; self.error = None
+        if self.file.exists(): self.go()
+        else: self.start()
+    async def op_remove(self, d):
+        if self.job: self.job.cancel(); await asyncio.gather(self.job, return_exceptions=True); self.job = None
+        for f in (RUN / "ready", self.key, self.file, DATA / "state.json"): f.unlink(missing_ok=True)
+        self.log = {"checked": 0, "modified": ""}; self.error = None; self.waiting = False; self.phase = "idle"; (RUN / "apply").touch()      # without "ready", this stops the player and deletes its login
+    async def op_update(self, d):
+        if not self.key.exists(): raise Refused("not_set")
+        self.start()
+    async def op_apply(self, d):
+        if self.waiting: self.go()
+    async def serve(self, r, w):
+        self.clients.add(w)
+        try:
+            w.write((json.dumps({"state": self.state()}) + "\n").encode())
+            while line := await r.readline():
+                d = json.loads(line); op = d.get("op")
+                try:
+                    if op not in OPS: raise Refused("invalid")
+                    await getattr(self, "op_" + op)(d); a = {"ok": True}
+                except Refused as e: a = {"ok": False, "error": str(e)}
+                except OSError as e: a = {"ok": False, "error": "disk"}; print("Error:", e.strerror)
+                self.publish(); w.write((json.dumps({**a, "id": d.get("id")}) + "\n").encode()); await w.drain()
+        except (OSError, ValueError, AttributeError): pass
+        finally: self.clients.discard(w); w.close()
+OPS = ("setup", "remove", "update", "apply")
+
+async def main():
+    import signal
+    l = Loader(); path = RUN / "soloist.sock"; path.unlink(missing_ok=True)
+    # The directory is only open to the group "pisurround-soloist", and only the control service is in it
+    srv = await asyncio.start_unix_server(l.serve, str(path), limit=1 << 16); os.chmod(path, 0o660); w = asyncio.ensure_future(l.watch())
+    stop = asyncio.Event(); [asyncio.get_running_loop().add_signal_handler(s, stop.set) for s in (signal.SIGTERM, signal.SIGINT)]; await stop.wait()
+
+if __name__ == "__main__": asyncio.run(main())

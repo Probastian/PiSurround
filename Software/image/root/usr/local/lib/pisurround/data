@@ -11,6 +11,9 @@ if [ ! -d /data/pisurround ]; then
   chmod 711 /data/net; chmod 700 /data/bluetooth /data/ssh; chown systemd-timesync: /data/timesync; chown pisurround: /data/pisurround
   ln -s /usr/share/zoneinfo/Europe/Berlin /data/net/localtime; sync -f /data
 fi
+# Spotify: the archive may be read by everybody, the login only by Soloist itself
+install -d -o pisurround-soloist -g pisurround-soloist -m 711 /data/soloist; install -d -o pisurround-spotify -g pisurround-spotify -m 700 /data/spotify
+chown -R pisurround-soloist: /data/soloist; chown -R pisurround-spotify: /data/spotify      # the numbers behind the names may differ after an update
 # Is this the first start after an update? Then pisurround-trial checks the system
 grep -q '"tried": true' /data/update/state.json 2>/dev/null && : > /run/pisurround-trial
 exit 0

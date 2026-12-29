@@ -9,8 +9,10 @@ The licence texts are inside the image under `/usr/share/doc`.
 | Raspberry Pi boot firmware | Broadcom licence, for use on Raspberry Pi only | [raspberrypi/firmware](https://github.com/raspberrypi/firmware) |
 | Wi-Fi and Bluetooth firmware | Cypress and Broadcom licences | [RPi-Distro/firmware-nonfree](https://github.com/RPi-Distro/firmware-nonfree), [RPi-Distro/bluez-firmware](https://github.com/RPi-Distro/bluez-firmware) |
 | FFmpeg (libavcodec, libavutil), only the Dolby Digital and DTS decoders, linked dynamically | LGPL-2.1 or later | [FFmpeg](https://github.com/FFmpeg/FFmpeg) |
-| librespot (Spotify Connect) | MIT | [librespot-org/librespot](https://github.com/librespot-org/librespot) |
+| PipeWire and WirePlumber, only used for Spotify | MIT | [pipewire](https://gitlab.freedesktop.org/pipewire/pipewire), [wireplumber](https://gitlab.freedesktop.org/pipewire/wireplumber) |
 | Ubuntu 24.04 packages, including shairport-sync, BlueZ, BlueALSA, systemd and Python | various, see `/usr/share/doc/*/copyright` in the image | [Ubuntu Ports](http://ports.ubuntu.com/ubuntu-ports) (`deb-src`) |
+
+**Not included:** Soloist, Spotify's own closed-source player. The device loads it directly from Spotify, and only after somebody has entered their own key. Spotify's terms apply to it.
 
 The exact versions are in [`Software/image/build.sh`](Software/image/build.sh), which builds the image from these sources.
 

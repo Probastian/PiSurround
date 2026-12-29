@@ -80,6 +80,9 @@ class Cleaner:
         try: found.update(re.findall(r'NAME="(.*)"', (data/"net/name.env").read_text()))
         except FileNotFoundError: pass
         except (OSError, ValueError): self.blind = True
+        try: found.add((data/"soloist/key").read_text().strip())
+        except FileNotFoundError: pass
+        except (OSError, ValueError): self.blind = True
         found -= {"", "pisurround", "PiSurround"}            # defaults everybody knows
         found |= {s.encode().hex() for s in found}
         self.words = [re.compile((r"(?<!\w)%s(?!\w)" if len(s) < 4 else "%s") % re.escape(s), re.I) for s in sorted(found, key=len, reverse=True)]

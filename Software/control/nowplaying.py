@@ -1,6 +1,6 @@
 """Title and artist from AirPlay, Spotify and Bluetooth.
 
-AirPlay and Spotify report by UDP, only from this machine (127.0.0.1). Bluetooth is asked over D-Bus,
+AirPlay reports by UDP, only from this machine (127.0.0.1). Spotify comes from spotify.py. Bluetooth is asked over D-Bus,
 but only while it is really playing."""
 import asyncio, json, os, re
 
@@ -35,8 +35,7 @@ class NowPlaying(asyncio.DatagramProtocol):
 
     def datagram_received(self, d, addr):
         try:
-            if d[:1] == b"{": self.spotify(json.loads(d))
-            elif len(d) >= 8: self.airplay(d[:4], d[4:8], d[8:])
+            if len(d) >= 8: self.airplay(d[:4], d[4:8], d[8:])
         except (ValueError, AttributeError, TypeError): pass
     def airplay(self, kind, code, data):
         """Shairport Sync sends one packet per item, framed by mdst and mden."""
@@ -49,17 +48,12 @@ class NowPlaying(asyncio.DatagramProtocol):
             if self.air: self.put("airplay", self.air)
             self.air = None
         elif kind == b"ssnc" and code in (b"pend", b"aend"): self.air = None; self.put("airplay", None)
-    def spotify(self, d):
-        if d.get("PLAYER_EVENT") == "track_changed":
-            artist = d.get("ARTISTS") or d.get("SHOW_NAME") or ""
-            self.put("spotify", {"title": d.get("NAME"), "artist": ", ".join(str(artist).split("\n")), "album": d.get("ALBUM")})
-        elif d.get("PLAYER_EVENT") in ("stopped", "session_disconnected"): self.put("spotify", None)
 
     async def ask_bluez(self):
         b = self.c.bt; out = await b.objects(1.5); return bluetooth_track(out, b.devices[b.routed]["path"] if b.routed in b.devices else None) if out else None
     async def run(self):
         try: self.tr, _ = await asyncio.get_running_loop().create_datagram_endpoint(lambda: self, local_addr=("127.0.0.1", PORT))
-        except OSError as e: print("No titles from AirPlay and Spotify:", e)
+        except OSError as e: print("No titles from AirPlay:", e)
         try:
             while True:
                 s = self.c.status; bt = s.get("source") == "bluetooth" and s.get("active")

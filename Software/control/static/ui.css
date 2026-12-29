@@ -203,3 +203,5 @@ body.wizard:is([data-step=language],[data-step=name],[data-step=wifi],[data-step
 .rm-tips{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px}.rm-tips li{display:grid;justify-items:center;align-content:start;gap:6px;text-align:center;font-size:14px;line-height:1.25}.rm-tips svg.i{width:32px;height:32px;color:var(--act)}.rm-priv{display:flex;align-items:center;justify-content:center;gap:6px}.rm-priv svg.i{width:18px;height:18px}
 @media(prefers-reduced-motion:reduce){.rm-on::after,.rm-scene .w,.rm-wait>svg{animation:none}.rm-scene .w{opacity:1}.spk b,.me b{transition:none}}
 @media(max-width:899px){.rm-f{height:clamp(120px,calc(100vh - 650px),220px)}.wizard .rm-f{height:clamp(110px,calc(100vh - 720px),220px)}}
+/* Spotify */
+.sp-get,.sp-own .btn,.sp-hero .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;border-radius:var(--r);padding:0 14px}.sp-get{display:flex;color:var(--ink);text-decoration:none;font-weight:600}.sp-get svg{color:var(--act)}.sp-own{justify-content:center}.sp-hero [hidden]{display:none}.sp-hero~form .btn.main{width:100%;min-height:48px}

@@ -13,6 +13,7 @@ from measuring import Measuring
 from netclient import Net, WEB, own_host
 from nowplaying import NowPlaying
 from sources import KINDS, RETURN, Sources, labels
+from spotify import Spotify
 from updates import Updates
 from version import VERSION, keep_config
 
@@ -162,7 +163,7 @@ class Control:
         self.quiet = {}; self.last_key = None; self.applied_mqtt = None
         self.status, self.clients, self.online, self.mqtt, self.learn, self._save = {}, set(), False, None, None, None
         self.test = None; self.test_task = None; self.compare = self.bypass = False; self.compare_task = None; self.sent = []; self.sent_to = None; self.push_lock = asyncio.Lock()
-        self.now = NowPlaying(self); self.select = Sources(self); self.front = Front(self); self.net = Net(self); self.measuring = Measuring(self); self.update = Updates(self); self.bt = Bluetooth(self); other = keep_config(self.path)
+        self.now = NowPlaying(self); self.spotify = Spotify(self); self.select = Sources(self); self.front = Front(self); self.net = Net(self); self.measuring = Measuring(self); self.update = Updates(self); self.bt = Bluetooth(self); other = keep_config(self.path)
         if self.path.exists():
             # Whoever already has a configuration isn't sent through the wizard again
             try: self.cfg.update({"setup": {"done": True, "step": "done"}, **upgrade(json.loads(self.path.read_text()))})
@@ -234,7 +235,7 @@ class Control:
     def public(self):
         c = copy.deepcopy(self.cfg); c["mqtt"]["password"] = bool(c["mqtt"]["password"])
         return {"id": c.pop("id"), "version": VERSION, "languages": i18n.names(), "config": c, "alignment": tuned(c), "measure": self.measuring.public(), "sources": self.sources(), "status": self.select.status(), "online": self.online,
-                "learn": self.learn, "test": self.test, "track": self.now.current(), "compare": self.compare, "bypass": self.bypass, "actions": ACTIONS, "net": self.net.public(), "update": self.update.public(), "bluetooth": self.bt.public(), "debug": debug.on(),
+                "learn": self.learn, "test": self.test, "track": self.now.current(), "compare": self.compare, "bypass": self.bypass, "actions": ACTIONS, "net": self.net.public(), "update": self.update.public(), "bluetooth": self.bt.public(), "spotify": self.spotify.public(), "debug": debug.on(),
                 "homeassistant": {"integration": any(v == "homeassistant" for v in self.quiet.values()), "mqtt": bool(self.mqtt and self.mqtt.up)}}
     async def _send(self, group, msg):
         async def one(ws):
@@ -538,6 +539,9 @@ def make_app(ctl, background=True):
     async def bluetooth(r):
         if not own_host(r.host): raise web.HTTPForbidden()
         await ctl.bt.web(await r.json()); return web.json_response({"ok": True})
+    async def spotify(r):
+        if not own_host(r.host): raise web.HTTPForbidden()
+        return web.json_response({"ok": True, **await ctl.spotify.web(await r.json())})
     async def debug_mode(r):
         if not own_host(r.host): raise web.HTTPForbidden()
         await debug.web(ctl, await r.json()); return web.json_response({"ok": True})
@@ -557,11 +561,11 @@ def make_app(ctl, background=True):
         return s
     app.add_routes(ctl.measuring.routes())
     page = lambda n: lambda r: _file(st / n)
-    app.add_routes([web.get("/" + n, page(n)) for n in ("core.js", "home.js", "sound.js", "device.js", "bluetooth.js", "room.js", "setup.js", "app.js")])
+    app.add_routes([web.get("/" + n, page(n)) for n in ("core.js", "home.js", "sound.js", "device.js", "bluetooth.js", "spotify.js", "room.js", "setup.js", "app.js")])
     app.add_routes([web.get("/", index), web.get("/lang/{code}.json", lang), web.get("/api/state", state), web.post("/api/set", patch), web.post("/api/action", action),
-                    web.post("/api/test", test), web.post("/api/learn", learn), web.post("/api/compare", compare), web.post("/api/net", net), web.post("/api/update", update), web.post("/api/bluetooth", bluetooth), web.post("/api/debug", debug_mode), web.post("/api/update/file", update_file), web.get("/api/health", health), web.get("/ws", ws), web.get("/{rest:.*}", nothing)])
+                    web.post("/api/test", test), web.post("/api/learn", learn), web.post("/api/compare", compare), web.post("/api/net", net), web.post("/api/update", update), web.post("/api/bluetooth", bluetooth), web.post("/api/spotify", spotify), web.post("/api/debug", debug_mode), web.post("/api/update/file", update_file), web.get("/api/health", health), web.get("/ws", ws), web.get("/{rest:.*}", nothing)])
     async def start(app):
-        app[TASKS] = [asyncio.create_task(ctl.poll()), asyncio.create_task(ctl.inputs()), asyncio.create_task(ctl.front.run()), asyncio.create_task(ctl.now.run()), asyncio.create_task(ctl.net.run()), asyncio.create_task(ctl.bt.run()), asyncio.create_task(ctl.bt.scan()), asyncio.create_task(ctl.update.run()), asyncio.create_task(ctl.update.auto())]
+        app[TASKS] = [asyncio.create_task(ctl.poll()), asyncio.create_task(ctl.inputs()), asyncio.create_task(ctl.front.run()), asyncio.create_task(ctl.now.run()), asyncio.create_task(ctl.net.run()), asyncio.create_task(ctl.bt.run()), asyncio.create_task(ctl.bt.scan()), asyncio.create_task(ctl.update.run()), asyncio.create_task(ctl.update.auto()), asyncio.create_task(ctl.spotify.run()), asyncio.create_task(ctl.spotify.listen()), asyncio.create_task(ctl.spotify.auto())]
         if ctl.new_id: ctl.save()
         ctl.restart_mqtt()
     async def stop(app):

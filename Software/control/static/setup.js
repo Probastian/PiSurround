@@ -2,6 +2,8 @@
 /* Network and wizard. st.net only exists in the ready-made image; without the helper these steps are left out. */
 async function net(op,b={},url="/api/net"){try{const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({op,...b})}),a=await r.json().catch(()=>({}));if(!r.ok)throw Error(a.error||tr("ui.http_error",{status:r.status}));return a}catch(e){toast(e instanceof TypeError?tr("ui.no_answer_net"):e.message);return null}}
 const HOME="http://pisurround.local/";let leaving=null;
+/* Field for a password or key, with an eye to look at it */
+function secret(l,o){const i=h("input",{type:"password",minLength:8,maxLength:63,autocomplete:"off",autocapitalize:"off",spellcheck:false,...o}),e=ib("eye",tr("wifi.show"),()=>{const v=i.type==="password";i.type=v?"text":"password";e.setAttribute("aria-pressed",v)},"plain");e.setAttribute("aria-pressed","false");return{i,el:h("div",{className:"st-secret"},h("label",{className:"f"},h("span",{textContent:l}),i),e)}}
 { // everything below is private to this file
 /* --- Drawings, in the line style of the icons --- */
 const pa=(d,c="")=>svgEl("path",{d,class:c}),re=(x,y,w,hh,r=6,c="")=>svgEl("rect",{x,y,width:w,height:hh,rx:r,class:c}),ci=(cx,cy,r,c="")=>svgEl("circle",{cx,cy,r,class:c}),tx=(x,y,t,c="")=>{const e=svgEl("text",{x,y,class:c});e.textContent=t;return e};
@@ -16,7 +18,6 @@ const knob=up=>art(44,44,"st-knob"+(up?" up":""),pa("M12.500 34a16 16 0 1 1 19 0
 const tip=(pic,...text)=>h("div",{className:"st-tip"},typeof pic==="string"?icon(pic):pic,h("span",{},...text)),warnLine=t=>h("p",{className:"st-warn"},icon("warn"),h("span",{textContent:t}));
 const bars=v=>svgEl("svg",{class:"i st-bars",viewBox:"0 0 24 24","aria-hidden":"true"},...[0,1,2,3].map(i=>re(2+i*5.5,16-i*4.5,3.5,5+i*4.5,1,i<(v>65?4:v>50?3:v>40?2:1)?"on":"")));
 /* A password field with the eye inside */
-function secret(l,o){const i=h("input",{type:"password",minLength:8,maxLength:63,autocomplete:"off",autocapitalize:"off",spellcheck:false,...o}),e=ib("eye",tr("wifi.show"),()=>{const v=i.type==="password";i.type=v?"text":"password";e.setAttribute("aria-pressed",v)},"plain");e.setAttribute("aria-pressed","false");return{i,el:h("div",{className:"st-secret"},h("label",{className:"f"},h("span",{textContent:l}),i),e)}}
 
 /* The connection as a card, and the networks below it. extra: more buttons for the card */
 function wlanBox(extra){const pic=h("div",{className:"hero"}),n=h("div",{role:"status"}),li=h("div",{className:"list st-nets"}),again=ib("reload",tr("wifi.scan"),()=>scan(),"plain"),none=h("p",{className:"soft",role:"status"}),found=h("div",{},h("div",{className:"row apart"},none,again),li);let nets=null,pickd=null,change=false,sig="";
