@@ -37,7 +37,7 @@ class Bluez:
 @pytest.fixture
 def rig(tmp_path, monkeypatch):
     monkeypatch.setattr(b, "REQUESTS", tmp_path); monkeypatch.setattr(front, "REQUESTS", tmp_path); monkeypatch.setattr(debug, "FLAG", tmp_path/"nowhere"/"on")
-    c = pc.Control(tmp_path/"c.json", str(tmp_path/"no.sock")); z = Bluez(); c.bt.clock = lambda: z.now; monkeypatch.setattr(c.bt, "call", z.call); c.status = {"source": "bluetooth", "active": True, "playing": ["bluetooth"]}; c.online = True; z.c, z.bt, z.tmp = c, c.bt, tmp_path; z.sent = 0
+    c = pc.Control(tmp_path/"c.json", str(tmp_path/"no.sock")); z = Bluez(); c.bt.clock = c.select.clock = lambda: z.now; monkeypatch.setattr(c.bt, "call", z.call); c.status = {"source": "bluetooth", "active": True, "playing": ["bluetooth"]}; c.online = True; z.c, z.bt, z.tmp = c, c.bt, tmp_path; z.sent = 0
     async def broadcast(full=True): z.sent += 1
     monkeypatch.setattr(c, "broadcast", broadcast)
     async def pick(i): await c.patch({"source": i} if i is not None else {"auto_source": True})
@@ -83,14 +83,19 @@ def test_a_notification_does_not_take_over_but_a_game_does(rig):
         rig.add(A, "A"); rig.add(B, "B"); rig.play(A); await rig.step(); rig.play(B, "paused"); await rig.step(4); rig.stop(B); await rig.step(5); assert rig.routed() == A and not rig.calls
         rig.play(B, ""); await rig.step(4); assert rig.routed() == A; await rig.step(3); assert rig.routed() == B
     run(go)
-def test_a_picked_device_stays(rig):
+def test_a_picked_device_stays_until_another_one_starts(rig):
     async def go():
         rig.add(A, "A"); rig.add(B, "B"); rig.add(C, "C", on=False); await rig.step(); rig.play(B); await rig.step(); n = rig.sent; await rig.pick(ident(A)); assert rig.routed() == A and rig.bt.current() == ident(A) and rig.sent > n
-        await rig.step(4); rig.play(B); await rig.step(9); assert rig.routed() == A
-        await rig.pick(None); assert rig.routed() == B
+        await rig.step(4); assert rig.routed() == A and rig.c.select.held; rig.play(B, "paused"); await rig.step(3); rig.stop(B); await rig.step(5); assert rig.routed() == A and rig.c.select.held      # a notification is no start
+        rig.play(B); await rig.step(); assert rig.routed() == B and not rig.c.select.held
+        await rig.pick(ident(A)); assert rig.routed() == A; await rig.pick(None); assert rig.routed() == B
         for bad in (ident(C), "bt_000000000000", "", 7):
             with pytest.raises(ValueError): await rig.pick(bad)
         assert rig.routed() == B
+    run(go)
+def test_one_that_was_already_playing_does_not_end_a_hold(rig):
+    async def go():
+        rig.refuse = {"Pause"}; rig.add(A, "A"); rig.add(B, "B"); await rig.step(); rig.play(B); await rig.step(); await rig.pick(ident(A)); await rig.step(20); assert rig.routed() == A and rig.c.select.held
     run(go)
 def test_vanishing_and_coming_back(rig):
     async def go():
