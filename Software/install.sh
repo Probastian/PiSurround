@@ -78,10 +78,12 @@ for g in spi gpio bluetooth; do getent group $g >/dev/null || groupadd --system 
 if [ $AIRPLAY = 1 ]; then
   apt-get install -y shairport-sync; bak /etc/shairport-sync.conf
   cat > /etc/shairport-sync.conf <<EOF
-general = { name = "$NAME"; output_backend = "alsa"; };
+general = { name = "$NAME"; output_backend = "alsa"; ignore_volume_control = "yes"; };
+sessioncontrol = { allow_session_interruption = "yes"; };
 alsa = { output_device = "pisurround_airplay"; };
-metadata = { enabled = "yes"; include_cover_art = "no"; socket_address = "127.0.0.1"; socket_port = 5555; socket_msglength = 65000; };
+metadata = { enabled = "yes"; include_cover_art = "yes"; cover_art_cache_directory = ""; socket_address = "127.0.0.1"; socket_port = 5555; socket_msglength = 65000; };
 EOF
+  install -m644 image/root/etc/sysctl.d/90-pisurround.conf /etc/sysctl.d/; sysctl -q -p /etc/sysctl.d/90-pisurround.conf || true
   shairport-sync -V 2>/dev/null | grep -q metadata || echo "Note: this shairport-sync can't report titles, AirPlay itself still works"
   systemctl enable shairport-sync; systemctl restart shairport-sync || true
 fi
@@ -108,5 +110,6 @@ cat > /etc/avahi/services/pisurround.service <<EOF
 EOF
 chmod 644 /etc/avahi/services/pisurround.service; systemctl enable --now avahi-daemon || true
 install -m644 system/pisurround-*.service system/pisurround-*.path /etc/systemd/system/
+install -m644 image/root/etc/udev/rules.d/71-pisurround-mic.rules /etc/udev/rules.d/; udevadm control --reload && udevadm trigger --action=add --subsystem-match=sound || true
 systemctl daemon-reload; systemctl enable pisurround-engine pisurround-control pisurround-pair.path pisurround-poweroff.path
 echo; echo "Done. Now: sudo reboot"; echo "Then test the card (see README.md) and open http://$(hostname).local:8080"

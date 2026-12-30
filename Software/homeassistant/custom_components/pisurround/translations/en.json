@@ -41,6 +41,30 @@
       "reconfigure_successful": "Address changed."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Voice",
+        "menu_options": {
+          "voice": "Set up again",
+          "remove": "Disconnect"
+        }
+      },
+      "voice": {
+        "title": "Voice",
+        "description": "Home Assistant will listen through the microphone of PiSurround and answer through its speakers. Plug a USB microphone into the device, then continue and agree at the device.\n\nYou also need an assistant with a wake word, speech-to-text and text-to-speech."
+      }
+    },
+    "progress": {
+      "wait": "Press the menu knob while the display shows {code}."
+    },
+    "abort": {
+      "cannot_connect": "No connection to the device.",
+      "rejected": "{error}",
+      "declined": "Not confirmed at the device.",
+      "too_old": "Voice needs a newer version of PiSurround on the device."
+    }
+  },
   "entity": {
     "media_player": {
       "player": {
@@ -74,6 +98,20 @@
           "low": "Low",
           "medium": "Medium",
           "high": "High"
+        }
+      },
+      "pipeline": {
+        "name": "Assistant",
+        "state": {
+          "preferred": "Preferred"
+        }
+      },
+      "vad_sensitivity": {
+        "name": "End of question",
+        "state": {
+          "default": "Default",
+          "aggressive": "After a short pause",
+          "relaxed": "After a long pause"
         }
       }
     },
@@ -125,6 +163,11 @@
       "update": {
         "name": "Update"
       }
+    },
+    "assist_satellite": {
+      "voice": {
+        "name": "Voice"
+      }
     }
   },
   "exceptions": {
@@ -133,6 +176,9 @@
     },
     "rejected": {
       "message": "PiSurround rejected the value: {error}"
+    },
+    "not_playable": {
+      "message": "This can't be played: {error}"
     }
   }
 }

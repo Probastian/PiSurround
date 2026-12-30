@@ -88,9 +88,9 @@ P
 [ -L "$R/etc/rmt" ] || [ ! -e "$R/etc/rmt" ] || ln -sf /usr/sbin/rmt "$R/etc/rmt"
 say "Compiling the engine for the Pi"
 aarch64-linux-gnu-gcc --sysroot="$SYS" -mcpu=cortex-a53 -O3 -ffast-math -fno-finite-math-only -std=gnu11 -Wall -Wextra -Wno-misleading-indentation -I"$CACHE/av/include" -s \
-  -o "$R/usr/local/bin/pisurroundd" "$S"/engine/{main,iec61937,asrc,dsp}.c -L"$CACHE/av/lib" -lavcodec -lavutil -lasound -lm -lpthread
+  -o "$R/usr/local/bin/pisurroundd" "$S"/engine/{main,chime,stream,iec61937,asrc,dsp}.c -L"$CACHE/av/lib" -lavcodec -lavutil -lasound -lm -lpthread
 aarch64-linux-gnu-gcc --sysroot="$SYS" -mcpu=cortex-a53 -O3 -ffast-math -fno-finite-math-only -std=gnu11 -s -o "$R/usr/local/bin/pisurround-analyze" "$S/engine/analyze.c" -lm
-install -m755 "$S"/tools/pisurround-{bluetooth,cardtest,ir,mixer,pair} "$R/usr/local/bin/"
+install -m755 "$S"/tools/pisurround-{bluetooth,cardtest,ir,bye,mixer,pair} "$R/usr/local/bin/"
 cp -r --no-preserve=mode "$I/root/." "$R/"; for f in net slot update diagnose soloist spotify; do install -D -m755 "$I/pisurround-$f" "$R/usr/local/lib/pisurround/$f"; done; install -m644 "$I/updatefile.py" "$R/usr/local/lib/pisurround/"; chmod 755 "$R"/usr/local/lib/pisurround/{data,ssh}
 mkdir -p "$R"/opt/pisurround/control/{static,lang}; install -m644 "$S"/control/*.py "$R/opt/pisurround/control/"; install -m644 "$S"/control/static/* "$R/opt/pisurround/control/static/"; install -m644 "$S"/control/lang/*.json "$R/opt/pisurround/control/lang/"
 echo "$VERSION" > "$R/opt/pisurround/control/version.txt"; printf '{"version": "%s", "fingerprint": "%s", "repo": "%s"}\n' "$VERSION" "$FINGERPRINT" "$REPOSITORY" > "$R/etc/pisurround-release"

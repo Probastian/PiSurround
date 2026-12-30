@@ -94,6 +94,7 @@ in the TV come on top. If nothing crackles, you can go faster with `-p 64`. If i
 - **Left knob:** turn = pick a source (it is then held, see below), applied after just under a second. Press once = status, press again = menu.
   Long press = one level back
 - **Title and artist** from AirPlay, Spotify and Bluetooth appear on the display, in the web interface and in Home Assistant.
+  The web interface and Home Assistant also show the album cover from AirPlay and Spotify, not from Bluetooth: the BlueZ version in the image can't fetch them.
   Long titles scroll. Characters without a matching font, such as Japanese, show up as boxes
 - **Display:** completely off until you use a knob, off again after 8 seconds. With "On new song" it also lights up for 6 seconds with every new song
 - **Menu:** sound profile, night mode, voices, bass, treble, loudness, levels, TV delay, stereo spread, automatic source, test tones,
@@ -102,35 +103,52 @@ in the TV come on top. If nothing crackles, you can go faster with `-p 64`. If i
 - **Remote control:** teach it any infrared remote in the web interface
 - **Pair Bluetooth:** in the menu on the device or with `sudo pisurround-pair`, open for two minutes or until a phone is paired. Never over the network.
   Several phones can be connected, one is heard: [docs/bluetooth.md](docs/bluetooth.md)
-- **Automatic source:** whatever started last plays. After a 3 s pause it goes back to what else is playing, or stays if nothing is.
-- **Picking a source yourself** holds it, even if something else starts. Once it has been silent for 10 minutes without a break, automatic takes over again.
+- **Automatic source:** whatever starts playing is heard at once, less than a tenth of a second after its sound arrives. A click doesn't count as a start.
+  When it stops, the box goes back to what else is playing after 2 s, or stays if nothing is. Shorter gaps, as between two tracks, change nothing
+- **Picking a source yourself** holds it against everything that is already playing. Something that newly starts is still heard at once and ends the hold.
+  Otherwise automatic takes over again once the source has been silent for 10 minutes without a break.
   At once: tap the round button next to the sources, or "Back to automatic" in the menu. The minutes (1 to 120) and the switch for automatic are under "Sources".
   With automatic off, only you switch. A restart forgets a held source, but not the switch
-- **AirPlay:** the packaged version speaks AirPlay 1, so no multiroom. AirPlay 2 has to be compiled by hand.
+- **Sounds:** short, quiet, low tones when the box starts or shuts down, when Bluetooth pairing opens or has worked, and when a phone connects or leaves.
+  They follow the volume and never get loud. Off with "Sounds" under "Device"
+- **AirPlay:** the packaged version speaks AirPlay 1, so no multiroom. AirPlay 2 has to be compiled by hand. Whoever connects last is heard: [docs/airplay.md](docs/airplay.md)
+- **Volume of the phone:** with AirPlay and Spotify it is the volume of the device, in both directions. Connecting never makes it louder
 
 ## Web interface
 
 `http://<name>.local:8080`, made for the phone. The home page has source, sound profile and, fixed at the bottom, the volume.
-Everything else is under "Settings": room, measuring, speakers, sound profiles, sources, equalizer, remote control, display, Home Assistant, device, network, Bluetooth and Spotify.
+Everything else is under "Settings": room, measuring, speakers, sound profiles, sources, equalizer, remote control, display, Home Assistant, device, network, Bluetooth, Spotify and voice.
 
 **No password:** anyone on your Wi-Fi can use and change the device, also through the API. The check for other websites only protects
 the browser. Never forward its port on the router, and keep guests on the guest Wi-Fi.
+The microphone is the exception: its sound only goes to the Home Assistant you agreed to at the device, see [docs/voice.md](docs/voice.md).
 
 ## Sound
 
 | Function | Effect |
 |---|---|
-| Night mode, 3 levels | quiet parts louder, loud parts quieter. On by default in the "Night" profile |
+| Night mode, 3 levels | quiet parts louder, loud parts quieter, bass thumps held back on their own. Follows the loudness of the last seconds, so voices and music stay calm. On by default in the "Night" profile |
 | Boost voices | speech range of the center, up to +9 dB |
 | Bass, treble | tone controls for all speakers |
-| Loudness | raises bass and a little treble the quieter you listen |
-| Sound profiles | Movie, Gaming, Music, Party and Night, each with settings of its own. Change them, reset them, save your own |
+| Loudness | raises bass and a little treble the quieter you listen. On by default in Movie, Music and Night |
+| Sound profiles | five built-in ones, see below, about equally loud. Change them, reset them, save your own |
 | Equalizer | ten sliders from 31 Hz to 16 kHz, for all speakers together or only some, compare without changes. Eight presets for a quick start, plus your own for all profiles |
 | Subwoofer | crossover, effects level, subsonic filter, polarity |
 | Room | distances and levels from the sketch, or [measured with the phone](docs/calibration.md) |
 | Sources | automatic switching, level per source, delay TV sound by up to 200 ms |
 
 Apart from the TV delay you set yourself, none of it adds latency.
+
+| Profile | Character |
+|---|---|
+| Movie | voices from the center, ambience and effects around you |
+| Gaming | strong rear speakers and clear treble: hear where something comes from |
+| Music | wide stereo stage in front, the ambience of the recording behind you |
+| Party | the same sound from every speaker, more bass and treble |
+| Night | full and warm at low volume, voices clear, effects and thumps tamed |
+
+An update replaces a built-in profile only if you never changed it. The reset button on the sound page brings in the current settings.
+The settings are based on measurements of synthetic speech, music and film sound (`python3 tests/listening.py`), not on listening tests.
 
 ## Home Assistant
 
@@ -145,16 +163,38 @@ HACS only works once the contents of `homeassistant/` are in a GitHub repository
 
 | You get | It does |
 |---|---|
-| Media player | volume, mute, source, sound profile (as "sound mode"), state, title, artist and album |
+| Media player | volume, mute, source, sound profile (as "sound mode"), state, title, artist, album and cover (AirPlay, Spotify), [playing media](#play-media-from-home-assistant) |
 | Selects | spread stereo across the speakers, night mode |
 | Switch | automatic source. Turning it on also releases a source picked by hand |
 | Numbers | levels of center, subwoofer and rear speakers, voices, bass, treble |
 | Sensors | audio format from the TV, sound card problem |
+| Voice | with a USB microphone: talk to Home Assistant, announcements. Off until you agree at the device: [docs/voice.md](docs/voice.md) |
 
-Play and pause are missing because the Pi doesn't control the player. Changes arrive immediately.
+Play and pause are only there for what Home Assistant plays itself, because the Pi doesn't control other players. Changes arrive immediately.
 Requires Home Assistant 2026.2. Only 2026.10.4 is tested. The built-in profiles are called `movie`, `gaming`, `music`, `party` and `night` in every language.
 
-**Prefer MQTT?** Settings, Home Assistant, "Use MQTT instead". Pick only one of the two ways, or the device shows up twice.
+**Prefer MQTT?** Settings, Home Assistant, "Use MQTT instead". Pick only one of the two ways, or the device shows up twice. Titles and covers need the integration.
+MQTT can't play media: discovery has no media player, and sound doesn't belong on a broker.
+
+### Play media from Home Assistant
+
+Music, radio, media sources and speech, from the media browser, automations and scripts. Integration and device both need a version with this function.
+
+```yaml
+- action: tts.speak
+  target: { entity_id: tts.home_assistant_cloud }
+  data: { media_player_entity_id: media_player.pisurround, message: "Dinner is ready" }
+- action: media_player.play_media
+  target: { entity_id: media_player.pisurround }
+  data: { media_content_id: "https://example.com/radio.mp3", media_content_type: music }
+```
+
+- **Media** plays as the source "Home Assistant" with play, pause and stop. It ends a source picked by hand, and with automatic off it selects itself. A live stream goes on live after a pause.
+- **Announcements** (`announce: true`, always the case with `tts.speak`) are mixed over what plays, which gets quieter meanwhile. The action takes until the announcement is over, then the script goes on. A new announcement replaces the current one.
+- Only `http` and `https` addresses and media sources, only sound. There is no queue, no seeking and no shuffle.
+
+Home Assistant decodes with its own ffmpeg and sends raw sound, about 1.5 Mbit/s. The device never fetches an address and needs no decoder:
+`/api/stream?kind=media` and `kind=announce` are WebSockets for 16-bit stereo at 48 kHz, described in [`control/stream.py`](control/stream.py).
 
 HTTP works too: `curl -H 'Content-Type: application/json' -d '{"volume":30}' http://<name>.local:8080/api/set`
 
@@ -162,6 +202,17 @@ HTTP works too: `curl -H 'Content-Type: application/json' -d '{"volume":30}' htt
 with `{"auto_source":true}` and set the minutes with `{"auto_return":10}`. `status.held` and `status.return_in` (seconds) tell whether a source is held.
 Up to version 2, "Auto" was a source of its own. It still works as a command, but it is never reported any more: conditions in automations have to look at the switch instead.
 In MQTT, the select "Source" has no option `auto` any more, use the switch.
+The source `media` is what Home Assistant plays on the box. It is on the list once it has been used since the last start.
+
+**Sound from other programs** on the Pi goes through two Unix sockets next to the one of the engine, as raw S16_LE, 48000 Hz, stereo:
+
+| Socket in `/run/pisurround` | Effect |
+|---|---|
+| `media.sock` | the source `media`. One writer at a time, a new one replaces the old one and drops what is still buffered |
+| `announce.sock` | played over the current source, which gets 15 dB quieter meanwhile. Not a source |
+
+The engine buffers 200 ms and then lets the writer wait. What was written before closing (or half-closing) is played to the end, then the engine hangs up, too. To stop at once, connect again.
+`engine.sock` takes text commands, among them `duck 1` and `duck 0` (current source 15 dB quieter, at most 30 s) and `chime on`, `off`, `pair`, `connect` or `disconnect`.
 
 ## Protection against loud noise
 
@@ -199,7 +250,7 @@ python3 tests/gallery.py display.png en                   # every screen of the 
 python3 tests_ui/flow.py flow --lang en                   # clicks through the whole web interface and draws it as a flow board: playwright with Chromium
 python3 -m pytest -c /dev/null --rootdir=tests_ha -o asyncio_mode=auto tests_ha
 ```
-The last one needs an environment of its own with pytest-homeassistant-custom-component.
+The last one needs an environment of its own with pytest-homeassistant-custom-component, ffmpeg and the requirements of Home Assistant's `conversation` and `assist_pipeline`.
 
 ### Adding a language
 

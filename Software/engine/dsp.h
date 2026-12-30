@@ -17,7 +17,7 @@ typedef struct {
     float bass_db, treble_db;  // tone controls for all channels
     int loudness;              // equal loudness: raise bass and treble below loud_ref_db
     float loud_ref_db;
-    int night;                 // 0 off, 1-3 strength of the dynamic range compression
+    int night;                 // 0 off, 1-3 strength of the dynamic range compression, see the numbers in dsp.c
     float dialog_db;           // speech range in the center (stereo without center: in FL/FR)
     float trim_db;             // level of the current source
     float lipsync_ms;          // extra delay on all channels
@@ -31,7 +31,7 @@ typedef struct { double b0,b1,b2,a1,a2,z1,z2; } biquad;
 typedef struct {
     float vol, chg[NCH]; float lim;
     float dl[NCH][MAXDELAY]; int dpos, dlen[NCH], dold[NCH]; float dfade;
-    biquad bass[NCH], treb[NCH], lo[NCH], hi[NCH], dia[NCH], subs; float comp, trim; double cenv; float lb, lh;
+    biquad bass[NCH], treb[NCH], lo[NCH], hi[NCH], dia[NCH], subs; float comp, bcomp, trim; double side[NCH], fast, slow, benv; float lb, lh;
     biquad hp[NCH][2], lp[2], lfelp[2], eq[NCH][NEQ], upl, upr, uplp[2];
     float sd[480]; int sdpos;
     dsp_params p; int init; unsigned rnd; float pink[3];

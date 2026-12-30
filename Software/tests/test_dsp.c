@@ -26,6 +26,11 @@ int main(void){
   p=base(); p.dialog_db=6; tone(FC,2500,.1); go(p,1); g1=lvl(FC)+20; tone(FL,2500,.1); go(p,1); OK(fabsf(g1-6)<.1&&fabsf(lvl(FL)+20)<.1,"Dialog: center %+.1f dB, front %+.1f dB",g1,lvl(FL)+20);
   p=base(); p.loudness=1; p.volume_db=-50; tone(FL,30,.1); go(p,1); g1=lvl(FL)+70; p.volume_db=-20; go(p,1); OK(g1>5&&fabsf(lvl(FL)+40)<.2,"Loudness: quiet %+.1f dB bass, loud %+.1f dB",g1,lvl(FL)+40);
   p=base(); p.night=2; tone(FL,1000,.01); go(p,1); g1=lvl(FL); tone(FL,1000,.8); go(p,1); OK(lvl(FL)-g1<24&&g1>-39,"Night mode: loud/quiet gap from 38 to %.0f dB",lvl(FL)-g1);
+  p.night=0; go(p,1); OK(s.comp==1&&s.bcomp==1&&s.fast==0,"Night mode off doesn't touch the sound");
+  float n0=0,n1; for(int k=1;k<4;k++){ p.night=k; tone(FL,1000,.01); go(p,1); n1=s.comp_db; OK(n1>n0+1,"Level %d raises quiet sound more: %+.1f dB",k,n1); n0=n1; }
+  p.night=2; tone(FL,1000,.0003); go(p,1); OK(s.comp_db<.5&&s.comp_db>-.5,"Noise in silence isn't raised: %+.1f dB",s.comp_db);
+  p.night=3; p.xover_hz=150; tone(LFE,40,.9); go(p,1); OK(s.comp_db>-.5&&s.bcomp<.6,"A thump turns down the subwoofer only: %.1f, bass %.1f dB",s.comp_db,20*log10f(s.bcomp));
+  p.test_ch=LFE; go(p,1); OK(s.bcomp==1,"The test tone stays as it is");
   p=base(); p.trim_db=-6; tone(FL,1000,.5); go(p,1); OK(fabsf(lvl(FL)+12.02)<.05,"Source trim %.2f",lvl(FL));
   p=base(); p.lipsync_ms=200; p.delay_ms[FL]=20; memset(in,0,sizeof in); in[100*NCH+FL]=.5; go(p,1); a=0; for(int i=0;i<48000;i++) if(fabsf(out[i*NCH+FL])>.4)a=i; OK(a==100+220*48,"Lip sync %d samples",a-100);
   p=base(); p.subsonic_hz=25; tone(LFE,8,.25); go(p,1); OK(lvl(LFE)<-12-17,"Subsonic filter 8 Hz: %.1f",lvl(LFE));

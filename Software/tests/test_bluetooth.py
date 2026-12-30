@@ -127,23 +127,28 @@ def test_names_come_from_strangers(rig):
 class Whole:
     """Phones, TV and an engine that switches as main.c does. One second per step, the order of the real tasks."""
     def __init__(self, rig, **cfg):
-        self.r, self.c = rig, rig.c; self.tv = False; self.want = None; self.act, self.off, self.order, self.cur = {}, {}, 0, "tv"; self.c.cfg.update(cfg); self.c.select.clock = lambda: rig.now; self.c.engine.w = object(); self.c.engine.send = self.send
+        self.r, self.c = rig, rig.c; self.tv = False; self.want = None; self.hold = self.broke = 0; self.act, self.off, self.order, self.cur = {}, {}, 0, "tv"; self.c.cfg.update(cfg); self.c.select.clock = lambda: rig.now; self.c.engine.w = object(); self.c.engine.send = self.send
     async def send(self, *lines):
         for l in lines:
-            if l.startswith("source "): self.want = l[7:]
-            if l == "started bluetooth" and "bluetooth" in self.act: self.order += 1; self.act["bluetooth"] = self.order
+            if l.startswith("source "): self.want, _, n = l[7:].partition(" hold "); self.hold = int(n or 0)
+            if l == "started bluetooth" and "bluetooth" in self.act: self.start("bluetooth")
         return [self.status()] * len(lines)
-    def status(self): self.cur = self.want if self.want not in (None, "auto") else max(self.act, key=self.act.get) if self.act else self.cur; return {"ok": True, "source": self.cur, "active": self.cur in self.act, "playing": list(self.act)}
+    def start(self, k):
+        if self.hold and k != self.want:
+            if self.want in self.act: self.order += 1; self.act[self.want] = self.order
+            self.want, self.broke, self.hold = "auto", self.hold, 0
+        self.order += 1; self.act[k] = self.order
+    def status(self): self.cur = self.want if self.want not in (None, "auto") else max(self.act, key=self.act.get) if self.act else self.cur; return {"ok": True, "source": self.cur, "active": self.cur in self.act, "playing": list(self.act), "broke": self.broke}
     async def step(self, n=1):
         for _ in range(n):
             m = self.r.routed(); sig = {"tv": self.tv, "bluetooth": m in self.r.dev and self.r.dev[m]["on"] and self.r.dev[m]["sound"] == "active"}
             for k, on in sig.items():
                 if on:
                     self.off[k] = 0
-                    if k not in self.act: self.order += 1; self.act[k] = self.order
+                    if k not in self.act: self.start(k)
                 else:
                     self.off[k] = self.off.get(k, 0) + 1
-                    if self.off[k] > 3: self.act.pop(k, None)
+                    if self.off[k] > (1 if k == "bluetooth" and k != self.cur else 3): self.act.pop(k, None)
             await self.r.step(); await asyncio.sleep(.001); self.c.status = self.status()
             if self.c.select.step() or not self.want: await self.c.push(save=False)
             self.c.status = self.status(); self.c.select.step()
@@ -171,8 +176,16 @@ def test_a_held_phone_is_routed_and_released_after_silence(rig):
         w = Whole(rig); rig.refuse = {"Pause"}; rig.add(A, "A"); rig.add(B, "B"); await w.step(); rig.play(A); await w.step(2); await rig.pick(ident(B)); assert rig.routed() == B; await w.step(2)
         assert w.heard() == ident(B) and rig.c.select.held and w.want == "bluetooth" and rig.c.select.left() is not None       # A still plays, but that doesn't count
         rig.play(B); await w.step(700); assert w.heard() == ident(B) and rig.c.select.left() is None; rig.stop(B); await w.step(590); assert rig.c.select.held; await w.step(20); assert not rig.c.select.held and w.heard() == ident(A) and rig.routed() == A
-        await rig.pick("tv"); assert w.want == "tv"; rig.play(B); await w.step(5); assert w.heard() == "tv"; await rig.pick(None); await w.step(2); assert w.heard() == ident(B)
+        await rig.pick("tv"); assert w.want == "tv"; await w.step(5); assert w.heard() == "tv"; rig.play(B); await w.step(3); assert w.heard() == ident(B) and not rig.c.select.held          # something new beats the choice
         await rig.pick(ident(A)); rig.dev[A]["on"] = False; await w.step(2); assert not rig.c.select.held and w.heard() == ident(B)
+    run(go)
+def test_another_phone_that_starts_ends_a_hold(rig):
+    async def go():
+        w = Whole(rig); rig.refuse = {"Pause"}; rig.add(A, "A"); rig.add(B, "B"); await w.step(); rig.play(A); await w.step(3); await rig.pick(ident(A)); await w.step(9); assert w.heard() == ident(A) and w.hold
+        rig.play(B, ""); await w.step(3); assert rig.c.select.held; rig.stop(B); await w.step(5); assert rig.c.select.held                       # just a notification
+        rig.play(B); await w.step(2); assert w.heard() == ident(B) and rig.routed() == B and not rig.c.select.held and w.want == "auto"
+        await rig.pick("tv"); await w.step(9); assert w.heard() == "tv" and rig.c.select.held                                                     # both played before
+        await rig.c.patch({"auto_source": False, "source": ident(B)}); rig.stop(A); await w.step(5); rig.play(A); await w.step(5); assert w.heard() == ident(B)
     run(go)
 def test_a_fixed_phone_survives_leaving_and_a_restart(rig):
     async def go():
@@ -190,6 +203,22 @@ def test_without_bluetooth(rig, monkeypatch):
     async def go():
         assert rig.c.sources()[-1]["id"] == "bluetooth"                         # no answer yet, or not a Pi: the general entry
         rig.up = False; await rig.step(); assert [s["id"] for s in rig.c.sources()] == ["tv", "airplay", "spotify"]            # no BlueZ, so nothing can play
+    run(go)
+
+# --- Sounds ------------------------------------------------------------------
+def test_sounds_for_coming_going_and_pairing(rig):
+    async def go():
+        said = lambda: [(rig.told.remove(l), l[6:])[1] for l in list(rig.told) if l.startswith("chime ")]
+        rig.add(A, "A"); await rig.step(5); assert said() == []                                             # was there when the service started
+        rig.add(B, "B"); await rig.step(5); assert said() == ["connect"]
+        rig.dev[B]["on"] = False; await rig.step(2); rig.dev[B]["on"] = True; await rig.step(6); assert said() == []        # only gone for a moment
+        rig.dev[B]["on"] = False; await rig.step(2); assert said() == []; await rig.step(4); assert said() == ["disconnect"]
+        rig.dev[A]["on"] = False; await rig.step(1); rig.dev[B]["on"] = True; await rig.step(1); assert said() == ["connect"]; await rig.step(9); assert said() == []      # one phone after the other is one sound
+        rig.up = False; await rig.step(9); rig.up = True; await rig.step(5); assert said() == []             # BlueZ restarted
+        rig.open = True; await rig.step(5); assert said() == ["pair"]; rig.add(C, "C", on=False); rig.open = False; await rig.step(); rig.dev[C]["on"] = True; await rig.step(5); assert said() == ["pair"]          # it worked, and it isn't greeted twice
+        rig.dev[C]["on"] = False; await rig.step(5); rig.dev[C]["on"] = True; await rig.step(5); assert said() == ["disconnect", "connect"]
+        rig.open = True; await rig.step(5); rig.open = False; await rig.step(5); assert said() == ["pair"]   # nobody came
+        rig.add("AA:00:00:00:00:09", "Keys", audio=False); await rig.step(5); assert said() == []
     run(go)
 
 # --- Bluetooth without a device ----------------------------------------------

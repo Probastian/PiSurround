@@ -12,7 +12,7 @@ Several phones can be connected at the same time. Each one is a source of its ow
   If that fails, the choice falls back. Phones may still connect by themselves, and BlueZ tries again for about two minutes if a connection breaks off.
 - **Manage:** in the web interface, Settings > Bluetooth: connect, disconnect, forget. This doesn't need the knob, because it lets nobody new in.
 - **Switch:** with automatic switching, the phone that started last is heard, and the one before is paused. A short notification sound doesn't take over.
-  If you pick a phone yourself, it is held like every other source.
+  If you pick a phone yourself, it is held like every other source, until something else newly starts.
 - **Automatic off:** if the phone you picked leaves, TV takes its place. Once the phone is back and plays, it is heard again, also after a restart.
 - **The phone deleted the pairing?** Then forget it here as well before pairing again. BlueZ refuses to replace an existing pairing.
 

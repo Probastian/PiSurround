@@ -1,0 +1,5 @@
+#!/bin/sh
+# Stopping the engine: if the whole system goes down, let it play its last sound first. It ends by itself afterwards, and systemd ends it after a second anyway.
+[ -n "$1" ] && [ "$(systemctl is-system-running)" = stopping ] || exit 0
+kill -USR1 "$1" || exit 0
+for i in 1 2 3 4 5 6 7 8 9 10 11; do sleep .1; kill -0 "$1" 2>/dev/null || exit 0; done

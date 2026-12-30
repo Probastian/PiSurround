@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 import aiohttp
@@ -13,6 +15,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .api import PiSurroundClient, PiSurroundError, PiSurroundRejected
 from .const import DOMAIN, LOGGER, SOURCES
+from .stream import NotPlayable
 
 type PiSurroundConfigEntry = ConfigEntry[PiSurroundCoordinator]
 
@@ -67,17 +70,25 @@ class PiSurroundCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         await self._run(self.client.install_update(version))
 
     async def _run(self, call) -> None:
-        try:
+        with self.errors():
             await call
+
+    @contextmanager
+    def errors(self) -> Iterator[None]:
+        """What went wrong, as Home Assistant shows it."""
+        try:
+            yield
         except PiSurroundRejected as err:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="rejected", translation_placeholders={"error": str(err)}) from err
+        except NotPlayable as err:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="not_playable", translation_placeholders={"error": str(err)}) from err
         except PiSurroundError as err:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="unreachable", translation_placeholders={"error": str(err)}) from err
 
     @property
     def sources(self) -> dict[str, str]:
         """Id on the device -> display. The list belongs to the device, connected Bluetooth devices are on it with their own names."""
-        listed = self.data.get("sources") or [{"id": k, "kind": k, "name": None} for k in SOURCES]
+        listed = self.data.get("sources") or [{"id": k, "kind": k, "name": None} for k in SOURCES if k != "media"]
         names = {s["id"]: s["name"] or SOURCES.get(s["kind"], s["kind"]) for s in listed}
         taken = [n.casefold() for n in ("Auto", *SOURCES.values(), *(names[s["id"]] for s in listed if s["name"] is not None))]
         result = {s["id"]: names[s["id"]] for s in listed if s["name"] is None}

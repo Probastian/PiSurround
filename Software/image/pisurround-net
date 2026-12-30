@@ -135,6 +135,9 @@ class Radio:
         except OSError: return False
     async def guests(self):
         rc, out = await self.sh("iw", "dev", self.dev, "station", "dump"); return rc == 0 and "Station " in out
+    async def awake(self):
+        """The kernel lets the chip sleep between packets unless told otherwise. A sleeping chip answers late, so phones find the device slowly and connect slowly."""
+        await self.sh("iw", "dev", self.dev, "set", "power_save", "off", timeout=3)
     async def country(self, cc): await self.sh("iw", "reg", "set", cc)
     def nameservers(self):
         """networkd knows the DNS servers from DHCP. There is no resolver service of our own."""
@@ -198,6 +201,7 @@ class Net:
         await self.r.country(self.cfg["country"]); why = "failed"; seen = 0
         try:
             if await self.r.start(wpa_conf("sta", self.cfg["country"], net["ssid"], net["psk"], net["hidden"]), STATION.format(dev=self.r.dev)):
+                await self.r.awake()
                 end = self.clock() + TRY; joined = False
                 while self.clock() < end and self.r.alive():
                     ev = "\n".join(self.r.events)

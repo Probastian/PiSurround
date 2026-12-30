@@ -6,28 +6,31 @@ import pisurround_control as pc, i18n, sources
 A = {"id": "bt_aabbccdd0011", "name": "Phone", "active": False}; B = {"id": "bt_aabbccdd0022", "name": "Tablet", "active": False}
 
 class Rig:
-    """The engine as in main.c: automatic = the source that started last, otherwise the one it was told."""
+    """The engine as in main.c: automatic = the source that started last, otherwise the one it was told. A hold ends when another one starts."""
     def __init__(self, tmp, **cfg):
         if cfg: (tmp/"c.json").write_text(json.dumps({"schema": pc.SCHEMA, **cfg}))
-        self.t = 1000.; self.on = []; self.want = None; self.cur = "tv"; self.saved = 0; self.log = []
+        self.t = 1000.; self.on = []; self.want = None; self.hold = self.broke = 0; self.cur = "tv"; self.saved = 0; self.log = []
         self.c = pc.Control(tmp/"c.json", str(tmp/"no.sock")); self.s = self.c.select; self.s.clock = lambda: self.t; self.c.engine.w = object(); self.c.engine.send = self.send
         def save(): self.saved += 1
         self.c.save = save
     async def send(self, *lines):
         for l in lines:
-            if l.startswith("source "): self.want = l[7:]; self.log.append(self.want)
+            if l.startswith("source "): self.want, _, n = l[7:].partition(" hold "); self.hold = int(n or 0); self.log.append(self.want)
         return [self.status()] * len(lines)
     def status(self):
         if self.want in sources.KINDS: self.cur = self.want
         elif self.on: self.cur = self.on[-1]
-        return {"ok": True, "source": self.cur, "active": self.cur in self.on, "auto": self.want == "auto", "playing": list(self.on), "out_open": True, "tv_format": "none"}
+        return {"ok": True, "source": self.cur, "active": self.cur in self.on, "auto": self.want == "auto", "playing": list(self.on), "broke": self.broke, "out_open": True, "tv_format": "none"}
     async def tick(self, seconds=0):
         """What poll() does after every status."""
         self.t += seconds; self.c.status = self.status(); self.c.online = True
         if self.s.step() or not self.want: await self.c.push(save=False)
         self.c.status = self.status(); self.s.step(); return self.now()
     def now(self): return self.c.cfg["source"], self.s.held
-    def start(self, k): self.stop(k); self.on.append(k)
+    def start(self, k):
+        self.stop(k)
+        if self.hold and k != self.want: self.on.sort(key=self.want.__eq__); self.want, self.broke, self.hold = "auto", self.hold, 0
+        self.on.append(k)
     def stop(self, k): self.on = [x for x in self.on if x != k]
 def go(f, tmp, **cfg): asyncio.run(f(Rig(tmp, **cfg)))
 
@@ -43,12 +46,40 @@ def test_picked_source_is_held_until_it_was_silent_long_enough(tmp_path):
         r.start("tv"); await r.tick(); await r.c.patch({"source": "spotify"}); assert await r.tick() == ("spotify", True) and r.want == "spotify"
         assert r.s.left() == 600; assert await r.tick(599) == ("spotify", True) and r.s.status()["return_in"] == 1
         r.start("spotify"); assert await r.tick(.5) == ("spotify", True) and r.s.left() is None       # playing resets the timer
-        r.start("airplay"); assert await r.tick(5000) == ("spotify", True)                            # others don't matter, however long
+        assert await r.tick(5000) == ("spotify", True)                                                # TV plays on, that doesn't matter, however long
         r.stop("spotify"); assert await r.tick(1) == ("spotify", True) and r.s.left() == 599
         await r.tick(300); r.start("spotify"); await r.tick(1); r.stop("spotify"); assert await r.tick(598) == ("spotify", True)     # without a break
         await r.c.patch({"volume": 30}); await r.c.patch({"profile": "music"}); await r.c.action("mute"); assert r.s.left() == 2       # doesn't count
-        assert await r.tick(2) == ("airplay", False) and r.want == "auto" and r.s.left() is None
+        assert await r.tick(2) == ("tv", False) and r.want == "auto" and r.s.left() is None
     go(f, tmp_path)
+def test_a_new_start_ends_a_hold(tmp_path):
+    async def f(r):
+        r.start("tv"); await r.tick(); await r.c.patch({"source": "spotify"}); r.start("spotify"); assert await r.tick(9) == ("spotify", True); r.log.clear()
+        r.start("airplay"); assert r.status()["source"] == "airplay" and await r.tick() == ("airplay", False) and r.log == ["auto"] and "broke" not in r.c.public()["status"]
+        r.stop("airplay"); assert await r.tick() == ("spotify", False)                                  # what was picked comes before what started earlier
+        old = r.status(); await r.c.patch({"source": "tv"}); r.c.status = old; r.s.step(); assert r.now() == ("tv", True)         # a status from before belongs to another hold
+        await r.c.patch({"auto_source": False, "source": "tv"}); r.start("airplay"); assert await r.tick(5) == ("tv", False) and r.want == "tv"          # without automatic, nothing does
+    go(f, tmp_path)
+def test_media_is_listed_once_used(tmp_path):
+    async def f(r):
+        ids = lambda: [s["id"] for s in r.c.sources()]; await r.tick(); assert "media" not in ids() and "source_media" not in r.c.public()["actions"]
+        r.start("tv"); await r.tick(); r.start("media"); assert await r.tick() == ("media", False) and ids()[-1] == "media" and r.c.public()["status"]["source"] == "media"
+        r.stop("media"); assert await r.tick() == ("tv", False) and "media" in ids(); await r.c.patch({"source": "media", "trims": {"media": -3}}); assert r.now() == ("media", True) and "trim media -3" in r.c.commands()
+        await r.c.patch({"auto_source": False}); r.c.write(); again = pc.Control(tmp_path/"c.json", "x"); assert again.cfg["source"] == "media" and "source media" in again.commands(start=True)
+    go(f, tmp_path)
+def test_media_can_be_picked_before_it_plays(tmp_path):
+    async def f(r):
+        r.start("tv"); await r.tick(); await r.c.patch({"source": "media"}); assert await r.tick(5) == ("media", False) and r.want == "media" and [s["id"] for s in r.c.sources()][-1] == "media"
+    go(f, tmp_path, auto_source=False)
+def test_sounds_can_be_switched_off(tmp_path):
+    async def f(r):
+        got = []; send = r.c.engine.send
+        async def spy(*l): got.extend(l); return await send(*l)
+        r.c.engine.send = spy; await r.tick(); assert "chimes 1" in got; got.clear(); await r.c.patch({"chimes": False}); assert got == ["chimes 0"] and "chimes 0" in r.c.commands(start=True)
+        got.clear(); await r.c.patch({"chimes": True}); assert got == ["chimes 1", "chime connect"]; got.clear(); await r.c.patch({"chimes": True}); assert not got
+        for bad in (1, None, "on"):
+            with pytest.raises(ValueError): await r.c.patch({"chimes": bad})
+    go(f, tmp_path); (tmp_path/"c.json").write_text(json.dumps({"schema": pc.SCHEMA})); assert pc.Control(tmp_path/"c.json", "x").cfg["chimes"] is True
 def test_picking_it_again_restarts_the_timer(tmp_path):
     async def f(r):
         await r.tick(); await r.c.patch({"source": "airplay"}); await r.tick(500); await r.c.patch({"source": "airplay"}); assert r.s.left() == 600 and await r.tick(599) == ("airplay", True)
@@ -171,7 +202,7 @@ def test_damaged_settings_and_devices_that_are_gone(tmp_path):
 def test_start_file(tmp_path):
     async def f(r):
         line = lambda: next(l for l in r.c.commands(start=True) if l.startswith("source")); await r.s.set_devices([A])
-        assert line() == "source auto"; await r.c.patch({"source": "spotify"}); assert line() == "source auto" and "source spotify" in r.c.commands()      # a hold isn't remembered
+        assert line() == "source auto"; await r.c.patch({"source": "spotify"}); assert line() == "source auto" and f"source spotify hold {r.s.number}" in r.c.commands()      # a hold isn't remembered
         await r.c.patch({"auto_source": False}); assert line() == "source spotify"; await r.c.patch({"source": A["id"]}); assert line() == "source tv"
     go(f, tmp_path)
 def test_api_rejects_nonsense(tmp_path):

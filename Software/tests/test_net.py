@@ -16,6 +16,7 @@ class FakeRadio:
     def ethernet(self): return self.eth
     async def scan(self, ap): self.log.append("scan"); return None if ap else [{"ssid": "Home", "signal": 80, "secure": True, "ok": True}]
     async def country(self, cc): self.log.append(cc)
+    async def awake(self): self.log.append("awake")
     async def stop(self): self.kind = None
     async def start(self, conf, network):
         self.conf = conf; self.kind = None; self.events = []
@@ -55,7 +56,7 @@ def test_first_boot_opens_hotspot_and_good_password_joins(tmp_path, monkeypatch)
         await r.op("wifi", ssid="Home", password="secret123"); s = r.n.state(); assert (s["mode"], s["ssid"], s["ip"], s["hotspot"], s["error"]) == ("station", "Home", "192.168.1.50", None, None)
         f = tmp_path/"data/net.json"; assert "secret123" not in f.read_text() and f.stat().st_mode & 0o777 == 0o600
         assert (tmp_path/"run/resolv.conf").read_text() == "nameserver 192.168.1.1\n"
-        r.boot(); await r.run(1); assert r.n.mode == "station" and "ap" not in r.r.log         # next boot: straight to the Wi-Fi
+        r.boot(); await r.run(1); assert r.n.mode == "station" and "awake" in r.r.log and "ap" not in r.r.log         # next boot: straight to the Wi-Fi
     go(f, tmp_path, monkeypatch)
 def test_wrong_password_returns_to_hotspot_and_keeps_old_network(tmp_path, monkeypatch):
     async def f(r):

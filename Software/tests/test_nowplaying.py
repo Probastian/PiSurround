@@ -12,12 +12,12 @@ def test_airplay_over_udp(tmp_path, monkeypatch):
         c = ctl(tmp_path, "airplay"); t = asyncio.create_task(c.now.run()); assert await until(lambda: c.now.tr); port = c.now.tr.get_extra_info("sockname")[1]; s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         def send(*p): [s.sendto(x, ("127.0.0.1", port)) for x in p]
         send(b"ssncmdst", b"coreasar" + "Björk".encode(), b"coreminmJ\xc3\xb3ga\x00\n", b"coreasalHomogenic"); assert await until(lambda: len(c.now.air or ()) == 3); assert c.now.current() is None   # only show it once complete
-        send(b"ssncmden"); await until(c.now.current); assert c.now.current() == {"title": "Jóga", "artist": "Björk", "album": "Homogenic"} == c.public()["track"]
+        send(b"ssncmden"); await until(c.now.current); assert c.now.current() == {"title": "Jóga", "artist": "Björk", "album": "Homogenic", "cover": None} == c.public()["track"]
         assert c.front.menu.scene() == ("off",); await c.front.menu.press(); assert c.front.menu.scene()[:3] == ("track", "Jóga", "Björk")
         send(b"", b"x", b"{broken", b"[]", b"ssncpend"); assert await until(lambda: c.now.current() is None)
         send(json.dumps({"PLAYER_EVENT": "track_changed", "NAME": "Forged"}).encode()); await asyncio.sleep(.05); assert "spotify" not in {k for k, v in c.now.tracks.items() if v}      # Spotify comes another way
         c.now.put("spotify", {"title": "Song", "artist": "One, Two", "album": "LP"})
-        assert c.now.current() is None; c.status["source"] = "spotify"; assert c.now.current() == {"title": "Song", "artist": "One, Two", "album": "LP"}
+        assert c.now.current() is None; c.status["source"] = "spotify"; assert c.now.current() == {"title": "Song", "artist": "One, Two", "album": "LP", "cover": None}
         c.status["active"] = False; assert c.now.current() is None; t.cancel(); await asyncio.gather(t, return_exceptions=True)
     asyncio.run(go())
 def test_display_wakes_for_new_song_only_if_wanted(tmp_path):
@@ -44,7 +44,7 @@ def test_bluetooth_via_real_dbus(tmp_path):
         for _ in range(40):
             await asyncio.sleep(.05)
             if c.now.current(): break
-        assert c.now.current() == {"title": "New", "artist": "Who", "album": ""}; t.cancel(); await asyncio.gather(t, return_exceptions=True); bus.disconnect()
+        assert c.now.current() == {"title": "New", "artist": "Who", "album": "", "cover": None}; t.cancel(); await asyncio.gather(t, return_exceptions=True); bus.disconnect()
     try: asyncio.run(go())
     finally: d.terminate(); os.environ.pop("PISURROUND_BUS", None)
 

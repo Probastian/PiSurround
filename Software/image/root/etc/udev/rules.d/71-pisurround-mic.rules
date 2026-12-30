@@ -1,0 +1,7 @@
+# USB microphones belong to the user of the control service. So it can open them, but not our sound card, the TV input or the loopback: those need the group audio.
+# The control device of the same card is needed as well, ALSA opens it first.
+SUBSYSTEM!="sound", GOTO="end"
+KERNEL!="pcmC*c|controlC*", GOTO="end"
+SUBSYSTEMS=="usb", ATTRS{idVendor}=="0d8c", ATTRS{idProduct}=="0102", GOTO="end"
+SUBSYSTEMS=="usb", OWNER="pisurround"
+LABEL="end"

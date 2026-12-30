@@ -20,7 +20,9 @@ MISSES = 2                       # so many times without an answer means gone
 SWITCH = .5                      # until the player has changed over
 SURE = 5                         # after so many seconds, sound without a player (a game) counts as music. A notification is shorter
 FRESH = SURE + 3                 # only a start this recent makes the engine switch to Bluetooth
-PAUSE = 5                        # after a longer one the engine notices the new start by itself (3 s, plus some time until it is seen here)
+PAUSE = 5                        # after a longer one the engine notices the new start by itself (at most 3 s, plus some time until it is seen here)
+GONE = 3                         # a phone that is back sooner has not been away, as far as the sounds are concerned
+CALM = 2                         # at least so long from one sound to the next
 PATH = re.compile(r"/org/bluez/hci\d+/dev_((?:[0-9A-F]{2}_){5}[0-9A-F]{2})")
 SOURCE = "0000110a-0000-1000-8000-00805f9b34fb"          # "I can send music"
 ICONS = {"phone": "phone", "computer": "laptop", "multimedia-player": "music", "video-display": "tv"}
@@ -53,6 +55,7 @@ class Bluetooth:
         self.reply, self.asked = None, -99; self.note = None; self.seen = None; self.complained = False
         self.near, self.probed = {}, {}                                  # id -> misses in a row, and when it was asked last
         self.failed = [0, ""]                                            # how many connections failed, and the name of the last one
+        self.told, self.fresh, self.chimed = None, set(), -99            # for the sounds: id -> connected when last seen (None = nothing known yet), just paired, when the last one was
 
     # --- What the other parts need: every device that is connected or in range is a source ----
     def sources(self):
@@ -66,6 +69,7 @@ class Bluetooth:
     def sure(self, i): return self.devices[i]["music"] or self.last[i] - self.began[i] >= SURE
     def pick(self):
         on = self.connected(); r = self.routed; w = self.c.select.wanted()
+        if w in on and self.c.select.held and any(i != w and self.began[i] > self.c.select.since and self.sure(i) for i in on if i in self.began): self.c.select.overtaken(); w = None
         if w in on: return w
         live = [i for i in on if i in self.began]
         if r in live: live = [i for i in live if i == r or self.began[i] > self.began[r] and self.sure(i)]       # a notification sound must not take over
@@ -113,7 +117,7 @@ class Bluetooth:
             if devices[i]["playing"]: self.began.setdefault(i, now); self.last[i] = now
         for i in list(self.began):
             if i not in on or now - self.last[i] > GAP: del self.began[i], self.last[i]
-        self.route(); self.display(was, new)
+        self.route(); self.display(was, new); self.sounds(was, new, on)
         if self.routed in self.began: self.sound = self.last[self.routed]
     async def started(self):
         """The engine hears one unbroken Bluetooth input when one phone takes over from another. If TV started in between, it has to be told."""
@@ -125,6 +129,18 @@ class Bluetooth:
         elif was and not self.open and m.view == "note" and m.note == self.note:
             if new: m.note = (t("note.paired"), new[0]["name"]); m.wake("note", 8)
             else: m.sleep()
+    def sounds(self, was, new, on):
+        """Pairing opens or worked, a phone comes or goes. Not when this service starts, and not when a phone is only gone for a moment."""
+        now = self.clock(); say = None
+        if not self.there: self.told = None; return
+        if self.told is None: self.told = dict.fromkeys(on, now); return
+        for i in on:
+            if i not in self.told and i not in self.fresh: say = "connect"
+            self.fresh.discard(i); self.told[i] = now
+        for i in [i for i, t in self.told.items() if i not in on and now - t >= GONE]: del self.told[i]; say = say or "disconnect"
+        if was and new: self.fresh |= {d["id"] for d in new if d["id"] not in on}; say = "pair"
+        elif self.open and not was: say = "pair"
+        if say and now - self.chimed >= CALM: self.chimed = now; self.later(self.c.chime(say))
     async def announce(self):
         now = [self.public(), self.sources() or (None if self.there else []), self.routed]; was, self.seen = self.seen or [None] * 3, now
         if now[1:] != was[1:]: await self.c.select.set_devices(now[1])

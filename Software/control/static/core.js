@@ -6,7 +6,7 @@ let L={},EN={},LC="",chosen=null;
 const tr=(k,p)=>(L[k]??EN[k]??k).replace(/\{(\w+)\}/g,(m,x)=>p&&x in p?p[x]:m);
 // like tr, but the placeholders may be elements
 const rich=(k,p)=>(L[k]??EN[k]??k).split(/(\{\w+\})/).map(x=>{const m=/^\{(\w+)\}$/.exec(x);return m&&m[1]in p?p[m[1]]:x});
-const N=k=>tr("speaker."+k),KINDS=["tv","airplay","spotify","bluetooth"],S=k=>tr("source."+k),opts=(l,f)=>Object.fromEntries(l.map(k=>[k,f(k)]));
+const N=k=>tr("speaker."+k),KINDS=["tv","airplay","spotify","bluetooth","media"],S=k=>tr("source."+k),opts=(l,f)=>Object.fromEntries(l.map(k=>[k,f(k)]));
 const BUILTIN=["movie","gaming","music","party","night"],PN=k=>BUILTIN.includes(k)?tr("profile."+k):k,profiles=()=>opts(Object.keys(st.config.profiles),PN);
 const PI=k=>BUILTIN.includes(k)?k:"star";
 /* Sources: st.sources is the list of the device, Bluetooth devices come and go. SK id=>kind (icon), SN id=>what it is called */

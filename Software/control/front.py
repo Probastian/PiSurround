@@ -43,6 +43,11 @@ class Menu:
     def ask(self, title, text, seconds):
         """A question from the web interface that only somebody at the device can answer: press = yes, everything else = no."""
         self.stack = []; self.pick_at = None; self.note = (title, text); self.wake("confirm", seconds)
+    def voice(self, state):
+        """What the voice assistant is doing. Never covers something somebody is using."""
+        if state in ("listening", "thinking", "speaking", "trouble"):
+            if self.view in ("off", "home", "volume", "voice"): self.note = (t("voice." + state), "Home Assistant"); self.wake("voice", 60 if state != "trouble" else None)
+        elif self.view == "voice": self.sleep()
     async def tick(self):
         """Call regularly: applies the source choice and turns the display off."""
         now = self.clock()
@@ -53,8 +58,8 @@ class Menu:
             self.sleep()
     def changed(self):
         """After every change, wherever it came from. Briefly shows volume, source and profile."""
-        c = self.c.cfg; now = (round(c["volume"]), c["mute"], c["source"], c["profile"], self.c.now.current()); old, self.seen = self.seen, now
-        if old is None or old == now or self.view in ("menu", "edit", "test", "source", "note", "hotspot", "confirm"): return
+        c = self.c.cfg; now = (round(c["volume"]), c["mute"], c["source"], c["profile"], (t := self.c.now.current()) and {**t, "cover": None}); old, self.seen = self.seen, now
+        if old is None or old == now or self.view in ("menu", "edit", "test", "source", "note", "hotspot", "confirm", "voice"): return
         if now[:2] != old[:2]: self.wake("volume", min(3, self.cfg()["timeout"]))
         elif self.cfg()["on_change"] and now[2:4] + (now[4] or old[4],) != old[2:]: self.wake("home", min(6, self.cfg()["timeout"]))
 
@@ -62,7 +67,7 @@ class Menu:
     async def turn(self, n):
         v = self.view
         if v == "confirm": self.sleep(); await self.c.update.answer(False)
-        elif v in ("off", "home", "volume", "note", "source", "hotspot"):       # turning right away = pick a source
+        elif v in ("off", "home", "volume", "note", "source", "hotspot", "voice"):       # turning right away = pick a source
             k = [s["id"] for s in self.c.sources()]
             if v != "source" or self.pick not in k: self.pick = self.c.cfg["source"]
             self.pick = k[(k.index(self.pick) + n) % len(k) if self.pick in k else 0]; self.pick_at = self.clock() + SETTLE; self.wake("source")
@@ -76,7 +81,7 @@ class Menu:
         if v == "confirm":
             if await self.c.update.answer(True) is not False and self.view == "confirm": self.note = (t("update.confirmed"), ""); self.wake("note", 4)
         elif v == "source": await self.take_source()
-        elif v in ("off", "volume", "note", "hotspot"): self.wake("home")
+        elif v in ("off", "volume", "note", "hotspot", "voice"): self.wake("home")
         elif v == "home": self.enter(t("menu.title"), self.root())
         elif v == "edit": self.wake("menu")
         elif v == "test": await self.c.testtone("off"); self.stack.pop(); self.wake("menu")
@@ -142,6 +147,7 @@ class Menu:
             return [Item("menu.wifi", lambda: (c.net.state or {}).get("ssid") or t("menu.not_connected")), Item("menu.hotspot", lambda: (c.net.state or {}).get("hotspot_name", "")), *on]
         async def back(): self.stack.pop(); self.wake("menu")
         async def close(): self.sleep()
+        async def listen(): await c.voice.switch(not c.voice.cfg["on"])         # whoever stands here doesn't have to confirm anything
         async def speak(k):
             """The whole menu is rebuilt in the new language, at the same place."""
             await c.patch({"language": k}); i = self.stack[0]["i"]; self.stack = [{"title": t("menu.title"), "items": self.root(), "i": i}] * 2
@@ -161,6 +167,7 @@ class Menu:
                 Item("sources.return", lambda: f"{c.cfg['auto_return']} min", turn=wait, bar=lambda: sum(x <= c.cfg["auto_return"] for x in STEPS) / len(STEPS))]),
             Item("menu.test", do=test),
             Item("menu.pair", do=pair),
+            *([Item("voice.title", lambda: t("menu.on" if c.voice.cfg["on"] else "menu.off"), do=listen)] if c.voice.cfg["key"] else []),
             Item("menu.display", open=lambda: [
                 Item("display.brightness", lambda: str(self.cfg()["brightness"]), turn=bright, bar=lambda: self.cfg()["brightness"] / 10),
                 Item("display.timeout", lambda: f"{self.cfg()['timeout']} s", turn=timeout, bar=lambda: self.cfg()["timeout"] / 60),
@@ -213,9 +220,9 @@ class Menu:
     # --- What is on screen? Plain data, so we only paint when something changed
     def scene(self):
         c, s = self.c.cfg, self.c.select.status(); v = self.view
-        if v == "off": return ("off",)
+        if v == "off": return ("mic", int(self.clock() // 60) % 6) if self.c.voice.sending else ("off",)
         if v == "volume": return ("volume", round(c["volume"]), c["mute"])
-        if v in ("note", "confirm"): return ("note", *self.note)
+        if v in ("note", "confirm", "voice"): return ("note", *self.note)
         if v == "hotspot":
             h = (self.c.net.state or {}).get("hotspot")
             return ("hotspot", h["ssid"], h["password"], h["address"]) if h else ("note", t("note.hotspot_none"), "")
@@ -309,6 +316,13 @@ def render(sc, shift=0):
     elif kind == "note": text(6, 28, sc[1], 23, 244, True); text(6, 52, sc[2], 15, 244, fill=mid)
     return im
 
+def badge(im, sc):
+    """A small microphone on top of whatever is shown: sound is leaving the device. On an empty display it moves every minute, so that nothing burns in."""
+    from PIL import ImageDraw
+    w, h = im.size; x = w - 11 - (sc[1] * (w // 6 - 2) if sc[0] == "mic" else 0); y = h - 15; d = ImageDraw.Draw(im); on = 1 if im.mode == "1" else 255
+    d.rectangle((x - 2, y - 2, x + 11, y + 15), fill=0); d.rounded_rectangle((x + 2, y, x + 6, y + 7), 2, fill=on); d.arc((x, y + 1, x + 8, y + 10), 0, 180, fill=on); d.line((x + 4, y + 10, x + 4, y + 13), fill=on); d.line((x + 2, y + 13, x + 6, y + 13), fill=on)
+    return im
+
 # --- Hardware ----------------------------------------------------------------
 def open_oled():
     from luma.core.interface.serial import spi
@@ -329,11 +343,11 @@ def panel():
 class Front:
     def __init__(self, ctl, opener=None):
         self.panel = panel(); self.menu, self.c, self.opener, self.dev = Menu(ctl), ctl, opener or self.panel.open_oled, None; self.lit = None
-    def show(self, sc, bright, shift=0):
+    def show(self, sc, bright, shift=0, mic=False):
         if sc[0] == "off":
             if self.lit is not False: self.dev.clear(); self.dev.hide(); self.lit = False
             return
-        self.dev.contrast(round(255 * (bright / 10) ** 1.6)); self.dev.display(self.panel.render(sc, shift).convert(self.dev.mode))
+        self.dev.contrast(round(255 * (bright / 10) ** 1.6)); im = self.panel.render(sc, shift); self.dev.display((badge(im, sc) if mic else im).convert(self.dev.mode))
         if not self.lit: self.dev.show(); self.lit = True
     async def run(self):
         loop = asyncio.get_running_loop()
@@ -344,7 +358,8 @@ class Front:
             while True:
                 await self.menu.tick(); sc = self.menu.scene()
                 if sc != since[0]: since = (sc, time.monotonic())
-                now = (sc, self.c.cfg["language"], self.c.cfg["display"]["brightness"], self.panel.frame(sc, time.monotonic() - since[1]) if self.dev and sc[0] != "off" else 0)
+                now = (sc, self.c.cfg["language"], self.c.cfg["display"]["brightness"], self.panel.frame(sc, time.monotonic() - since[1]) if self.dev and sc[0] != "off" else 0,
+                       self.c.voice.sending and sc[0] != "off" and (sc[0] == "mic" or int(time.monotonic()) % 2 == 0))         # blinks over other screens, so that nothing stays hidden
                 if self.dev and now != last:
                     try: await loop.run_in_executor(None, self.show, now[0], *now[2:])
                     except Exception as e: print("Display error:", e); self.dev = None

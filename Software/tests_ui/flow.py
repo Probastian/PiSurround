@@ -46,14 +46,18 @@ STEPS = {"language": L("Sprache", "Language"), "name": L("Name", "Name"), "wifi"
 BOARD = {"wizard": [["w-" + k for k in STEPS]], "home": [["home", "settings"], ["home-held", "home-devices", "home-pairing", "home-near", "home-connecting"]],
          "sound": [["room", "room-selected", "room-far", "speakers", "speakers-playing"], ["sound", "sources", "equalizer", "equalizer-mixed", "equalizer-keep", "equalizer-preset"]],
          "measure": [["calibration", "m-warning", "m-page", "m-playing", "m-result", "m-applied"]],
-         "device": [["network", "wifi-password", "wifi-switching", "wifi-wrong"], ["bluetooth", "bluetooth-forget", "bluetooth-open", "bluetooth-debug"], ["spotify", "spotify-confirm", "spotify-loading", "spotify-pick", "spotify-ready", "spotify-remove"], ["updates", "updates-on", "updates-offer", "updates-confirm", "updates-installing"], ["remote", "remote-learning", "display", "homeassistant", "device"], ["debug", "debug-reset"]]}
-NAMES = {"spotify": "Spotify", "spotify-confirm": L("Bestätigen", "Confirm"), "spotify-loading": L("Lädt", "Loading"), "spotify-pick": L("In der App wählen", "Pick in the app"), "spotify-ready": L("Bereit", "Ready"), "spotify-remove": L("Entfernen", "Remove"), **{"w-" + k: v for k, v in STEPS.items()}, "home": L("Start", "Home"), "settings": L("Einstellungen", "Settings"), "home-held": L("Quelle selbst gewählt", "Source picked by hand"), "home-devices": L("Mehrere Bluetooth-Geräte", "Several Bluetooth devices"), "home-near": L("In der Nähe", "In range"), "home-connecting": L("Verbindet", "Connecting"), "home-pairing": L("Bluetooth gewählt, kein Gerät", "Bluetooth picked, no device"), "room": L("Raum", "Room"), "room-selected": L("Box gewählt", "Speaker selected"), "room-far": L("Zu weit weg", "Too far"),
+         "device": [["network", "wifi-password", "wifi-switching", "wifi-wrong"], ["bluetooth", "bluetooth-forget", "bluetooth-open", "bluetooth-debug"], ["spotify", "spotify-confirm", "spotify-loading", "spotify-pick", "spotify-ready", "spotify-remove"], ["updates", "updates-on", "updates-offer", "updates-confirm", "updates-installing"], ["voice", "voice-pair", "voice-confirm", "voice-ready", "voice-listening", "voice-off", "voice-trouble", "home-voice"], ["remote", "remote-learning", "display", "homeassistant", "device"], ["debug", "debug-reset"]]}
+NAMES = {"voice": L("Kein Mikrofon", "No microphone"), "voice-pair": L("Einrichten", "Set up"), "voice-confirm": L("Bestätigen", "Confirm"), "voice-ready": L("Bereit", "Ready"), "voice-listening": L("Hört zu", "Listening"), "voice-off": L("Mikrofon aus", "Microphone off"), "voice-trouble": L("Kein Aktivierungswort", "No wake word"), "home-voice": L("Ton verlässt das Gerät", "Sound leaves the device"), "spotify": "Spotify", "spotify-confirm": L("Bestätigen", "Confirm"), "spotify-loading": L("Lädt", "Loading"), "spotify-pick": L("In der App wählen", "Pick in the app"), "spotify-ready": L("Bereit", "Ready"), "spotify-remove": L("Entfernen", "Remove"), **{"w-" + k: v for k, v in STEPS.items()}, "home": L("Start", "Home"), "settings": L("Einstellungen", "Settings"), "home-held": L("Quelle selbst gewählt", "Source picked by hand"), "home-devices": L("Mehrere Bluetooth-Geräte", "Several Bluetooth devices"), "home-near": L("In der Nähe", "In range"), "home-connecting": L("Verbindet", "Connecting"), "home-pairing": L("Bluetooth gewählt, kein Gerät", "Bluetooth picked, no device"), "room": L("Raum", "Room"), "room-selected": L("Box gewählt", "Speaker selected"), "room-far": L("Zu weit weg", "Too far"),
          "speakers": L("Boxen", "Speakers"), "speakers-playing": L("Testton läuft", "Test tone"), "sound": L("Klang", "Sound"), "sources": L("Quellen", "Sources"), "equalizer": "Equalizer", "equalizer-mixed": L("Verschiedene Kurven", "Different curves"), "equalizer-keep": L("Gemeinsam ziehen", "Moved together"), "equalizer-preset": L("Preset geladen", "Preset loaded"),
          "calibration": L("Beginn", "Start"), "m-warning": L("Hinweis", "Warning"), "m-page": L("Messseite", "Measuring page"), "m-playing": L("Messung läuft", "Playing"), "m-result": L("Ergebnis", "Result"), "m-applied": L("Übernommen", "Applied"),
          "network": L("WLAN", "Wi-Fi"), "wifi-password": L("Passwort", "Password"), "wifi-switching": L("Verbindet", "Switching"), "wifi-wrong": L("Falsches Passwort", "Wrong password"), "bluetooth": "Bluetooth", "bluetooth-forget": L("Vergessen", "Forget"), "bluetooth-open": L("Koppeln offen", "Pairing open"), "bluetooth-debug": L("Debugmodus", "Debug mode"), "updates": L("Updates aus", "Updates off"), "updates-on": L("Updates an", "Updates on"),
          "updates-offer": L("Neue Version", "New version"), "updates-confirm": L("Bestätigen", "Confirm"), "updates-installing": L("Wird installiert", "Installing"), "remote": L("Fernbedienung", "Remote"), "remote-learning": L("Taste lernen", "Learning"),
          "display": "Display", "homeassistant": "Home Assistant", "device": L("Gerät", "Device"), "debug": L("Debugmodus", "Debug mode"), "debug-reset": L("Zurücksetzen", "Reset")}
-PAGES = ["room", "speakers", "sound", "sources", "equalizer", "calibration", "network", "bluetooth", "spotify", "updates", "remote", "display", "homeassistant", "device"]
+PAGES = ["room", "speakers", "sound", "sources", "equalizer", "calibration", "network", "bluetooth", "spotify", "voice", "updates", "remote", "display", "homeassistant", "device"]
+def cover():
+    """A made-up album cover: a moon over the sea."""
+    i = Image.new("RGB", (96, 96), "#1c3d5a"); i.paste("#f2d9a0", (56, 16, 76, 36)); i.paste("#d9734e", (0, 60, 96, 96)); b = io.BytesIO(); i.save(b, "PNG"); return b.getvalue()
+COVER = cover()
 SHOT, EDGE, WARN, ERR = {}, [], [], []            # SHOT: name -> picture, height, taps {to: [x, y, on the screen without scrolling]}, links {hash: point}
 
 JS_FIND = r"""([c,tx])=>{const d=document.querySelector('dialog[open]'),root=d||document,vis=e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&(!e.checkVisibility||e.checkVisibility({visibilityProperty:true}))};
@@ -81,6 +85,7 @@ class Phone:
         s.p = p = await cx.new_page(); p.set_default_timeout(5000)
         if init: await p.add_init_script(init)
         p.on("pageerror", lambda e: ERR.append(str(e))); p.on("console", lambda c: ERR.append(c.text) if c.type == "error" and "400" not in c.text else None)
+        if s.playing: await p.route("**/api/cover/*", lambda r: r.fulfill(body=COVER, content_type="image/png"))
         if s.playing: await p.route_web_socket("**/ws", s.music)
         return s
     def music(s, ws):
@@ -89,8 +94,9 @@ class Phone:
             d = json.loads(m)
             if "status" in d:
                 if "config" in d: d.update(s.over)
+                elif "mic" in s.over: d["mic"] = s.over["mic"]
                 t = d["status"]; v = t.get("volume_db", -20)
-                t.update(online=True, active=True, out_open=True, source="spotify", peaks={"FL": v-7, "FC": v-15, "FR": v-9, "RL": v-22, "RR": v-20, "LFE": v-11}); d["track"] = {"title": "Northern Light", "artist": "Example Band", "album": ""}
+                t.update(online=True, active=True, out_open=True, source="spotify", peaks={"FL": v-7, "FC": v-15, "FR": v-9, "RL": v-22, "RR": v-20, "LFE": v-11}); d["track"] = {"title": "Northern Light", "artist": "Example Band", "album": "", "cover": "0" * 32}
                 if t.get("held"): t.update(source=s.held, active=False, return_in=240); d["track"] = None
                 elif "config" in d: d["config"]["source"] = "spotify"
                 if "config" in d:
@@ -195,6 +201,11 @@ async def main_flow(s):
     await asyncio.sleep(.2); await s.shot("spotify-pick", after="spotify-loading")
     if not await s.until(lambda m: m["spotify"]["linked"], 6): warn("spotify-ready: nobody logged in")
     await asyncio.sleep(.2); await s.shot("spotify-ready", {"spotify-remove": "sp_remove"}, after="spotify-pick"); await s.tap("sp_remove", "spotify-ready"); await s.shot("spotify-remove"); await s.p.keyboard.press("Escape")
+    # Voice: microphone and Home Assistant are made up
+    await s.open("voice"); await s.shot("voice"); mics = [{"id": "Microphone", "name": "USB Microphone"}, {"id": "Webcam", "name": "HD Webcam"}]; V = {"mics": mics, "mic": "Microphone", "on": True, "paired": True, "connected": True, "peer": "192.168.1.20", "state": "idle", "confirm": None}
+    for k, v, m, after in (("pair", {"paired": False, "on": False, "connected": False, "state": "off"}, None, "voice"), ("confirm", {"paired": False, "on": False, "connected": False, "confirm": "427"}, None, "voice-pair"), ("ready", {}, {"level": 3, "sending": False}, "voice-confirm"), ("listening", {"state": "listening"}, {"level": 7, "sending": True}, "voice-ready"), ("off", {"on": False, "state": "off"}, None, None), ("trouble", {"state": "trouble"}, None, None)):
+        s.over = {"voice": {**V, **v}, "mic": m or {"level": 0, "sending": False}}; await s.open("voice"); await s.shot("voice-" + k, after=after)
+    s.over = {"voice": V, "mic": {"level": 7, "sending": True}}; await s.open(""); await s.shot("home-voice"); s.over = {}
     s.post("/api/update", {"op": "enable", "on": False}); await s.open("updates"); await s.shot("updates", {"updates-on": "upd_on"}); await s.tap("upd_on", "updates")
     if not await s.until(lambda m: m["update"]["enabled"], 1): warn("updates: the tap didn't switch updates on"); s.post("/api/update", {"op": "enable", "on": True})
     await asyncio.sleep(.2); await s.shot("updates-on", {"updates-offer": "upd_check"}); await s.tap("upd_check", "updates-on")

@@ -16,7 +16,11 @@ User=pisurround
 SupplementaryGroups=audio
 EnvironmentFile=/etc/default/pisurround
 RuntimeDirectory=pisurround
+# Keeps the note that the start sound has been played
+RuntimeDirectoryPreserve=restart
 ExecStart=/usr/local/bin/pisurroundd -i hw:CARD=${CARD},DEV=0 -o hw:CARD=${CARD},DEV=0 -f /data/pisurround/engine.start $ENGINE_OPTS
+# As root, because others can't ask systemd any more while it shuts down
+ExecStop=-+/usr/local/bin/pisurround-bye $MAINPID
 LimitRTPRIO=75
 LimitMEMLOCK=infinity
 Restart=always

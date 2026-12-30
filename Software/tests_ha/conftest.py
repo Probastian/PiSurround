@@ -13,11 +13,20 @@ def custom(enable_custom_integrations, socket_enabled):
     if p not in custom_components.__path__: custom_components.__path__.insert(0, p) if isinstance(custom_components.__path__, list) else setattr(custom_components, "__path__", [p, *custom_components.__path__])
     yield
 
+@pytest.fixture(autouse=True)
+async def core(hass):
+    """Always there in reality. The assistant, which voice depends on, needs it."""
+    from homeassistant.setup import async_setup_component
+    assert await async_setup_component(hass, "homeassistant", {})
+
 class Device:
     """Real engine (without a sound card) plus the real control service as separate processes."""
-    def __init__(self, d, port): self.d, self.port, self.p = d, port, []
+    def __init__(self, d, port):
+        self.d, self.port, self.p = d, port, []
+        import socket
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s: s.bind(("127.0.0.1", 0)); self.meta = s.getsockname()[1]
     def start(self):
-        env = {**os.environ, "PISURROUND_DRY": "1", "PISURROUND_CONFIG": str(self.d/"c.json"), "PISURROUND_SOCKET": str(self.d/"e.sock"), "PISURROUND_PORT": str(self.port), "PISURROUND_META_PORT": "0", "PISURROUND_BUSCTL": "/nonexistent", "PISURROUND_UPDATE_SOCKET": str(self.d/"update.sock")}
+        env = {**os.environ, "PISURROUND_DRY": "1", "PISURROUND_CONFIG": str(self.d/"c.json"), "PISURROUND_SOCKET": str(self.d/"e.sock"), "PISURROUND_PORT": str(self.port), "PISURROUND_META_PORT": str(self.meta), "PISURROUND_BUSCTL": "/nonexistent", "PISURROUND_UPDATE_SOCKET": str(self.d/"update.sock"), "PISURROUND_MEDIA_SOCKET": str(self.d/"media.sock"), "PISURROUND_ANNOUNCE_SOCKET": str(self.d/"announce.sock")}
         self.p = [subprocess.Popen([ROOT/"engine/pisurroundd", "-i", "null", "-a", "null", "-s", "null", "-b", "null", "-o", "null", "-S", self.d/"e.sock"], env=env, stderr=subprocess.DEVNULL),
                   subprocess.Popen(["/usr/local/bin/python3", ROOT/"control/pisurround_control.py"], env=env, stdout=subprocess.DEVNULL), *self.more(env)]
         import urllib.request, json

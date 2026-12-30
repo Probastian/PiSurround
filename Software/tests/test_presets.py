@@ -22,12 +22,15 @@ BAND = {"f": 100, "g": 3, "q": 1, "t": 0}
 def test_every_built_in_profile_is_valid_and_has_a_character_of_its_own():
     p = pc.DEFAULT["profiles"]; assert tuple(p) == tuple(i18n.PROFILES) and len({json.dumps(x) for x in p.values()}) == 5
     for x in p.values(): pc.check_profile(copy.deepcopy(x)); assert x != pc.profile()
-def test_only_untouched_profiles_get_the_new_settings(tmp_path):
-    old = pc.first_profiles(); old["movie"]["gains"]["RL"] = -24; mine = {**old["party"], "bass": 7}; old["mine"] = mine; del old["party"]; before = copy.deepcopy(old)
-    c = ctl(tmp_path, {"schema": 3, "profiles": old, "profile": "movie"}); p = c.cfg["profiles"]
+@pytest.mark.parametrize("schema, delivered", [(3, pc.first_profiles), (5, pc.first_profiles), (4, pc.second_profiles), (5, pc.second_profiles)])
+def test_only_untouched_profiles_get_the_new_settings(tmp_path, schema, delivered):
+    old = delivered(); old["movie"]["gains"]["RL"] = -24; mine = {**old["party"], "bass": 7}; old["mine"] = mine; del old["party"]; before = copy.deepcopy(old)
+    c = ctl(tmp_path, {"schema": schema, "profiles": old, "profile": "movie"}); p = c.cfg["profiles"]
     assert p["movie"] == before["movie"] and p["mine"] == mine and "party" not in p and c.cfg["schema"] == pc.SCHEMA
     for k in ("gaming", "music", "night"): assert p[k] == pc.DEFAULT["profiles"][k] and p[k] is not pc.DEFAULT["profiles"][k]
-def test_the_step_runs_only_once(tmp_path): old = pc.first_profiles(); assert ctl(tmp_path, {"schema": 4, "profiles": old}).cfg["profiles"] == old
+def test_a_leftover_curve_counts_as_changed(tmp_path):
+    old = {k: {**p, "eq": {**p["eq"], "FR": [{"f": 20, "g": 12, "q": 1, "t": 0}]}} for k, p in pc.first_profiles().items()}; assert ctl(tmp_path, {"schema": 5, "profiles": old}).cfg["profiles"] == old
+def test_the_step_runs_only_once(tmp_path): old = pc.first_profiles(); assert ctl(tmp_path, {"schema": 6, "profiles": old}).cfg["profiles"] == old
 def test_reset_a_profile(tmp_path):
     c = ctl(tmp_path); assert c.public()["changed"] is False; run(c, {"sound": {"bass": 9, "gains": {"RL": -24}, "eq": {"FL": [BAND]}}}); assert c.public()["changed"] is True
     run(c, {"reset_profile": "movie"}); assert c.cfg["profiles"]["movie"] == pc.DEFAULT["profiles"]["movie"] and c.public()["changed"] is False

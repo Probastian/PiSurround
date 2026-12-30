@@ -21,13 +21,11 @@ void asrc_mode(asrc *a, int margin, int burst) {
 }
 int asrc_fill(asrc *a) { return (int)(atomic_load(&a->wr) - atomic_load(&a->rd)); }
 void asrc_push(asrc *a, const float *f, int n, int multich) {
-    unsigned w = atomic_load_explicit(&a->wr, memory_order_relaxed); float pk = 0;
+    unsigned w = atomic_load_explicit(&a->wr, memory_order_relaxed);
     if (asrc_fill(a) + n > RING - TAPS) { a->drops++; atomic_store(&a->flush, 1); return; }
     for (int i = 0; i < n; i++, f += NCH) {
         memcpy(a->buf[(w+i) & (RING-1)], f, sizeof(float)*NCH); a->multi[(w+i) & (RING-1)] = multich;
-        for (int c = 0; c < NCH; c++) if (fabsf(f[c]) > pk) pk = fabsf(f[c]);
     }
-    float l = atomic_load(&a->level); atomic_store(&a->level, fmaxf(pk, l * expf(-n / 4800.f)));
     atomic_store_explicit(&a->wr, w + n, memory_order_release);
 }
 int asrc_pull(asrc *a, float *out, unsigned char *multi, int n) {

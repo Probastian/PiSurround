@@ -117,7 +117,7 @@ def sections(logs):
     """Fixed commands only. Left out on purpose: names of networks nearby, and the logs of AirPlay, Spotify and Bluetooth (names, titles)."""
     yield "Services that failed", run("systemctl", "--no-pager", "--plain", "--failed")
     yield "PiSurround services", run("systemctl", "--no-pager", "--plain", "--all", "list-units", "pisurround-*")
-    yield "Wi-Fi", run("iw", "dev") + run("iw", "reg", "get") + "".join(f"rfkill {read(p/'name')}: soft {read(p/'soft')}, hard {read(p/'hard')}\n" for p in sorted(Path("/sys/class/rfkill").glob("*")))
+    yield "Wi-Fi", run("iw", "dev") + run("iw", "dev", "wlan0", "get", "power_save") + run("iw", "reg", "get") + "".join(f"rfkill {read(p/'name')}: soft {read(p/'soft')}, hard {read(p/'hard')}\n" for p in sorted(Path("/sys/class/rfkill").glob("*")))
     yield "Network", run("networkctl", "--no-pager", "list")
     yield "USB", "".join(f"{read(p.parent/'idVendor')}:{read(p)} {read(p.parent/'product')}\n" for p in sorted(Path("/sys/bus/usb/devices").glob("*/idProduct")))
     yield "Sound cards", read("/proc/asound/cards") + "\n"

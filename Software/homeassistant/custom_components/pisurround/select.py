@@ -1,9 +1,12 @@
 """Stereo distribution and night mode."""
+from homeassistant.components.assist_pipeline import AssistPipelineSelect, VadSensitivitySelect
 from homeassistant.components.select import SelectEntity
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from .const import CONF_VOICE, DOMAIN
 from .coordinator import PiSurroundConfigEntry
 from .entity import PiSurroundEntity
 
@@ -14,6 +17,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: PiSurroundConfigEntry, a
     async_add_entities([UpmixSelect(entry.runtime_data, "upmix")])
     if "night" in entry.runtime_data.profile:
         async_add_entities([NightSelect(entry.runtime_data, "night")])
+    if entry.options.get(CONF_VOICE):
+        async_add_entities([AssistantSelect(hass, entry), PauseSelect(hass, entry)])
 
 
 class UpmixSelect(PiSurroundEntity, SelectEntity):
@@ -38,3 +43,21 @@ class NightSelect(PiSurroundEntity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         await self.coordinator.send(sound={"night": self.options.index(option)})
+
+
+class AssistantSelect(AssistPipelineSelect):
+    """Which assistant answers."""
+    _attr_has_entity_name = True
+
+    def __init__(self, hass: HomeAssistant, entry: PiSurroundConfigEntry) -> None:
+        super().__init__(hass, DOMAIN, entry.unique_id)
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry.unique_id)})
+
+
+class PauseSelect(VadSensitivitySelect):
+    """How long a pause ends the question."""
+    _attr_has_entity_name = True
+
+    def __init__(self, hass: HomeAssistant, entry: PiSurroundConfigEntry) -> None:
+        super().__init__(hass, entry.unique_id)
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry.unique_id)})

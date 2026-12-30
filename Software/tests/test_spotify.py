@@ -59,7 +59,7 @@ def test_what_the_untrusted_player_leaves_behind_can_do_no_harm(box):
     (box.d/"data/key").write_text("1798502473"); b = box.d/"player/build"; b.symlink_to(box.d/"data/key"); assert box.l.build() is None
     b.unlink(); os.mkfifo(b); assert box.l.build() is None          # would block forever if opened carelessly
     b.unlink(); b.write_text("9" * 5000); assert box.l.build() is None
-@pytest.mark.parametrize("data,code", [(b"<html>", "damaged"), (archive()[:-60], "damaged"), (archive(name="other"), "damaged"), (archive(name="../soloist"), "damaged"), (archive(kind=tarfile.SYMTYPE), "damaged"), (archive(b"#!/bin/sh\n" * 90), "damaged"), (archive(ELF.replace(b"\xb7", b"\x3e")), "damaged")])
+@pytest.mark.parametrize("data,code", [(b"<html>", "damaged"), (archive()[:-60], "damaged"), (archive(name="other"), "damaged"), (archive(name="../soloist"), "damaged"), (archive(kind=tarfile.SYMTYPE), "damaged"), (archive(b"#!/bin/sh\n" * 90), "damaged"), (archive(ELF.replace(b"\xb7", b"\x3e")), "damaged")], ids=["page", "cut", "name", "path", "link", "script", "x86"])
 def test_a_wrong_file_never_replaces_the_good_one(box, data, code):
     async def go():
         await box.setup(); good = (box.d/"data/soloist.tar.gz").read_bytes(); box.shop.next = data; box.shop.when = "later"; box.l.start(); await box.done()
@@ -172,7 +172,7 @@ def test_player_reports(box, tmp_path):
                 if f(): return True
                 await asyncio.sleep(.01)
         for m in ("{broken", "[]", {"type": "auth_state", "logged_in": True}, {"type": "playback_state", "status": "playing", "item": 5}, SONG): say.put_nowait(m)
-        assert await until(c.now.current) and c.now.current() == {"title": "Song", "artist": "One, Two", "album": "LP"} and p.linked and p.up and p.playing
+        assert await until(c.now.current) and c.now.current() == {"title": "Song", "artist": "One, Two", "album": "LP", "cover": None} and p.linked and p.up and p.playing
         t[0] = 9999; await p.step(); assert not asked; say.put_nowait({**SONG, "status": "paused"}); assert await until(lambda: not p.playing)       # a new build waits for the end of the music
         t[0] += 599; await p.step(); assert not asked; t[0] += 2; await p.step(); assert asked == ["apply"]
         say.put_nowait(None); assert await until(lambda: not p.up) and c.now.current() is None and not p.linked; j.cancel(); await asyncio.gather(j, return_exceptions=True); await r.cleanup()

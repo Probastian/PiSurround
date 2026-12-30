@@ -41,6 +41,30 @@
       "reconfigure_successful": "Adresse geändert."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Sprache",
+        "menu_options": {
+          "voice": "Neu einrichten",
+          "remove": "Trennen"
+        }
+      },
+      "voice": {
+        "title": "Sprache",
+        "description": "Home Assistant hört über das Mikrofon von PiSurround zu und antwortet über die Boxen. Steck ein USB-Mikrofon am Gerät an, mach dann weiter und stimm am Gerät zu.\n\nDu brauchst außerdem einen Assistenten mit Aktivierungswort, Spracherkennung und Sprachausgabe."
+      }
+    },
+    "progress": {
+      "wait": "Drück den Menüknopf, während das Display {code} zeigt."
+    },
+    "abort": {
+      "cannot_connect": "Keine Verbindung zum Gerät.",
+      "rejected": "{error}",
+      "declined": "Am Gerät nicht bestätigt.",
+      "too_old": "Sprache braucht eine neuere Version von PiSurround auf dem Gerät."
+    }
+  },
   "entity": {
     "media_player": {
       "player": {
@@ -74,6 +98,20 @@
           "low": "Sanft",
           "medium": "Mittel",
           "high": "Stark"
+        }
+      },
+      "pipeline": {
+        "name": "Assistent",
+        "state": {
+          "preferred": "Bevorzugt"
+        }
+      },
+      "vad_sensitivity": {
+        "name": "Ende der Frage",
+        "state": {
+          "default": "Standard",
+          "aggressive": "Nach kurzer Pause",
+          "relaxed": "Nach langer Pause"
         }
       }
     },
@@ -125,6 +163,11 @@
       "update": {
         "name": "Aktualisierung"
       }
+    },
+    "assist_satellite": {
+      "voice": {
+        "name": "Sprache"
+      }
     }
   },
   "exceptions": {
@@ -133,6 +176,9 @@
     },
     "rejected": {
       "message": "PiSurround hat den Wert abgelehnt: {error}"
+    },
+    "not_playable": {
+      "message": "Das lässt sich nicht abspielen: {error}"
     }
   }
 }

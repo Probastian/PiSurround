@@ -13,7 +13,6 @@ typedef struct {
     int target, burst, waited;   // desired mean fill level; block size of the source
     _Atomic int want_target, want_burst;
     _Atomic unsigned long underruns, drops;
-    _Atomic float level;      // input level, used to pick the source
 } asrc;
 void asrc_init(asrc *a, int target);
 // margin in frames; burst = block size the source delivers (Dolby: 1536)
